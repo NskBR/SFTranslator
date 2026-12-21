@@ -135,6 +135,25 @@ class MonoEntrypointTests(unittest.TestCase):
 
 
 class SafetyTests(unittest.TestCase):
+    def test_loader_profiles(self):
+        for arch in ('x64', 'x86'):
+            for metadata, version, build in [(106, '6000.5.1f1', 793), (108, None, 794),
+                                             (None, '6000.6.11f1', 794)]:
+                label, url, digest = uat._loader_manifest('IL2CPP', arch, metadata, version)['bepinex']
+                self.assertIn('be.' + str(build), label)
+                self.assertIn('win-' + arch, url)
+                self.assertEqual(len(digest), 64)
+            self.assertEqual(uat._loader_manifest('Mono', arch, None, '6000.6.11f1'),
+                             uat.DEPENDENCIES['Mono', arch])
+
+    def test_793_upgrade_requires_managed_install(self):
+        status = dict(bepinex=True, runtime_match=True)
+        cfg = dict(installation=dict(runtime='IL2CPP', bepinex='BepInEx 6.0.0-be.793 IL2CPP x64'))
+        with patch.object(os.path, 'isfile', return_value=True), patch.object(uat, '_sha256', return_value=uat._BE793_LIB):
+            self.assertTrue(uat._managed_il2cpp_upgrade_needed('IL2CPP', status, cfg, 108))
+            with self.assertRaises(RuntimeError):
+                uat._managed_il2cpp_upgrade_needed('IL2CPP', status, {}, 108)
+
     def test_only_managed_old_il2cpp_is_upgraded(self):
         status = {'bepinex': True, 'runtime_match': True}
         managed = {'installation': {'runtime': 'IL2CPP', 'bepinex': 'BepInEx 6.0.0-pre.2 IL2CPP x64'}}

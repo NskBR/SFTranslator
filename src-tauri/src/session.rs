@@ -17,6 +17,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 static ACTIVE_GAME_PID: Mutex<Option<u32>> = Mutex::new(None);
 static ACTIVE_GAME_ID: Mutex<Option<String>> = Mutex::new(None);
+static STOP_REQUESTED: AtomicBool = AtomicBool::new(false);
 static ACTIVE_SESSION: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn game_is_running() -> bool {
@@ -269,6 +270,11 @@ fn run_game_session(app: AppHandle, game: Game, project: PathBuf) -> Result<i32,
     } else {
         None
     };
+    let compat = (game.engine == "Unity" && game.runtime.as_deref() == Some("IL2CPP"))
+        .then(|| crate::unity_compat::Profile::new(game_root));
+    if let Some(profile) = &compat {
+        profile.restore().map_err(|e| format!("Não foi possível restaurar o perfil anterior do XUnity: {e}"))?;
+    }
     let stop_tail = Arc::new(AtomicBool::new(false));
     let engines::EngineSession {
         server,
@@ -300,7 +306,31 @@ fn run_game_session(app: AppHandle, game: Game, project: PathBuf) -> Result<i32,
         command.arg(format!("--user-data-dir={}", profile.display()));
         session_log(&app, "system", format!("Perfil NW.js isolado para {}: {}", game.name, profile.display()));
     }
-    let mut child = match spawn_streaming(command, &app, "jogo") {
+    STOP_REQUESTED.store(false, Ordering::SeqCst);
+    let started = std::time::SystemTime::now();
+    let mut profile_tag = None;
+    let prepare = || -> Result<Option<String>, String> {
+        let Some(profile) = &compat else { return Ok(None) };
+        let key = crate::unity_compat::key(&executable);
+        let mode = crate::unity_compat::launch_mode(game.unity_compat.as_deref().unwrap_or("standard"));
+        if mode == "scene" && !profile.scene_compatible(&executable) {
+            return Err("A correção de troca de cena não é compatível com esta instalação. Escolha Padrão na configuração do jogo.".into());
+        }
+        profile.apply(mode).map_err(|e|format!("Falha ao aplicar compatibilidade Unity: {e}"))?;
+        let reason = if mode == "standard" { "sem correções" } else { "seleção manual" };
+        let label = match mode {
+            "scene" => "troca de cena · sem varredura de texturas do XUnity 5.6.1",
+            "minimal" => "mínimo, textos do TextMesh Pro não serão traduzidos",
+            "reduced" => "reduzido, mantendo UGUI e TextMesh Pro",
+            _ => "padrão",
+        };
+        session_log(&app,"system",format!("Compatibilidade Unity · {label} ({reason})."));
+        Ok(Some(format!("{key} · {mode}")))
+    };
+    let mut child = match prepare().and_then(|tag| {
+        profile_tag = tag;
+        spawn_streaming(command, &app, "jogo")
+    }) {
         Ok(child) => child,
         Err(error) => {
             if let Some(server_process) = server.as_mut() {
@@ -348,17 +378,66 @@ fn run_game_session(app: AppHandle, game: Game, project: PathBuf) -> Result<i32,
     if let Some(tail) = log_tail {
         tail.join().ok();
     }
+    if code != 0 && !STOP_REQUESTED.load(Ordering::SeqCst) {
+        use crate::game_report;
+        let now = chrono::Local::now();
+        let pid = child.id();
+        let mut report = vec![format!("{} · {} · {} · PID {pid}", game.name, game.engine, now.format("%d/%m/%Y %H:%M:%S")),
+            format!("{} (0x{:08X})", game_report::describe(code as u32), code as u32)];
+        report.push(game_report::event(pid, &executable, started)
+            .unwrap_or_else(|| "Sem evento de falha correspondente no Windows.".into()));
+        if let Some(profile) = &compat {
+            let used = crate::unity_compat::launch_mode(game.unity_compat.as_deref().unwrap_or("standard"));
+            if code as u32 == 0xc0000005 && crate::unity_compat::matches_fault(&report[2]) {
+                if let Some(mode) = crate::unity_compat::suggestion(&report[2], used, profile.scene_compatible(&executable)) {
+                    session_log(&app, "unity-fix", mode);
+                }
+            }
+        }
+        if let Some(tag) = profile_tag { report.push(tag); }
+        if game.engine == "Unity" { game_report::unity(&executable, started, &mut report); }
+        if game.engine == "Unreal" {
+            if let Ok(root) = app.path().app_data_dir() {
+                let summary = root.join("unreal-observer").join(format!("{}.summary",game.id));
+                if summary.metadata().and_then(|m|m.modified()).is_ok_and(|t|t>=started) {
+                    if let Ok(text) = fs::read_to_string(summary) { report.push(text); }
+                }
+            }
+            game_report::unreal(game_root, started, &mut report);
+        }
+        let saved = app.path().app_local_data_dir().map_err(|e|e.to_string()).and_then(|root| {
+            let dir = root.join("reports");
+            fs::create_dir_all(&dir).map_err(|e|e.to_string())?;
+            let file = dir.join(format!("{}-{pid}.log", now.format("%Y%m%d-%H%M%S")));
+            fs::write(&file, report.join("\n")).map_err(|e|e.to_string())?;
+            Ok(file)
+        });
+        session_log(&app, "diagnosis", format!("{} · {}",report[1],report[2]));
+        for line in report.iter().skip(3) { session_log(&app, "system", line.clone()); }
+        match saved {
+            Ok(path) => session_log(&app, "report", format!("Relatório local: {}",path.display())),
+            Err(e) => session_log(&app,"error",format!("Não foi possível salvar o relatório: {e}")),
+        }
+    }
+    if let Some(profile) = &compat {
+        if let Err(e) = profile.restore() {
+            session_log(&app, "error", format!("Falha ao restaurar a configuração XUnity: {e}"));
+        }
+    }
     Ok(code)
 }
 
 #[tauri::command]
-pub(crate) fn launch_game(app: AppHandle, game_id: String) -> Result<(), String> {
+pub(crate) fn launch_game(app: AppHandle, game_id: String, unreal_confirmed: Option<bool>) -> Result<(), String> {
     let mut games = load_games(&app)?;
     let game = games
         .iter_mut()
         .find(|game| game.id == game_id)
         .ok_or("Jogo não encontrado.")?;
     let adapter = engines::by_name(&game.engine)?;
+    if game.engine == "Unreal" && adapter.translation_available(game) && unreal_confirmed != Some(true) {
+        return Err("Confirme o teste de tradução Unreal antes de iniciar.".into());
+    }
     if game.engine == "RPG Maker" && !adapter.translation_available(game) {
         return Err("Escolha e salve a versão do RPG Maker antes de iniciar o jogo.".into());
     }
@@ -416,10 +495,12 @@ pub(crate) fn stop_game_session() -> Result<(), String> {
         let mut command = Command::new("taskkill.exe");
         command.args(["/PID", &pid.to_string(), "/T", "/F"]);
         hide_console(&mut command);
+        STOP_REQUESTED.store(true, Ordering::SeqCst);
         let status = command
             .status()
-            .map_err(|error| format!("Não foi possível encerrar o jogo: {error}"))?;
+            .map_err(|error| { STOP_REQUESTED.store(false, Ordering::SeqCst); format!("Não foi possível encerrar o jogo: {error}") })?;
         if !status.success() {
+            STOP_REQUESTED.store(false, Ordering::SeqCst);
             return Err("O Windows não conseguiu encerrar o jogo.".into());
         }
     }

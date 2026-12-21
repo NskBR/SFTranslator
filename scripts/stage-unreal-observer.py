@@ -14,18 +14,19 @@ SOURCE = ROOT / "engines/unreal/observer.lua"
 ARCHIVE = ROOT / "src-tauri/target/unreal-probe/UE4SS_v3.0.1-1147-g919ffaca.zip"
 URL = (
     "https://github.com/UE4SS-RE/RE-UE4SS/releases/download/"
-    "experimental-latest/UE4SS_v3.0.1-1147-g919ffaca.zip"
+    "experimental/UE4SS_v3.0.1-1147-g919ffaca.zip"
 )
 SHA256 = "35ca2531964b7d83d6f1bd2bba184d61f74eb39bc6ddcdcbfc128e5dcb80e0ad"
 
 
 def stage() -> None:
-    if ARCHIVE.is_file():
+    if ARCHIVE.is_file() and sha256(ARCHIVE.read_bytes()).hexdigest() == SHA256:
         payload = ARCHIVE.read_bytes()
     else:
         request = Request(URL, headers={"User-Agent": "SFTranslator-build"})
         with urlopen(request, timeout=90) as response:
             payload = response.read()
+        if sha256(payload).hexdigest() != SHA256: raise RuntimeError("UE4SS archive SHA-256 mismatch")
         ARCHIVE.parent.mkdir(parents=True, exist_ok=True)
         ARCHIVE.write_bytes(payload)
     digest = sha256(payload).hexdigest()

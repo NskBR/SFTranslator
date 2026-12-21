@@ -66,3 +66,14 @@ export function officialPalette(id: string): OfficialPalette | undefined {
 export function officialGroupFor(id: string): OfficialGroup | undefined {
   return officialGroups.find(item => item.variants.some(variant => variant.id === id));
 }
+
+export function mergeOfficialCatalog(assets:OfficialAsset[]){
+ for(const asset of assets){
+  if(asset.id.endsWith('-medium')||asset.id.endsWith('-compact')||!assets.some(x=>x.id===`${asset.id}-medium`)||!assets.some(x=>x.id===`${asset.id}-compact`))continue;
+  if(officialGroups.some(g=>g.variants.some(v=>v.id===asset.id)))continue;
+  const parent=officialGroups.find(g=>asset.id.startsWith(g.id+'--'));
+  const name=asset.id.split('--').pop()!.replace(/-/g,' ');
+  if(parent)parent.variants.push({id:asset.id,name});
+  else officialGroups.push({id:asset.id,name,palette:palette('#20262c','#293139','#3b82f6','#80b6ff'),variants:[{id:asset.id,name:'Original'}]});
+ }
+}

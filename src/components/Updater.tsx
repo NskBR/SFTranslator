@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ArrowDownToLine, ExternalLink, RefreshCw, X } from "./icons";
+import {ReleaseNotesSettings} from "./ReleaseNotes";
 import packageInfo from "../../package.json";
 
 type UpdateInfo = {
@@ -30,6 +31,7 @@ const inTauri = "__TAURI_INTERNALS__" in window;
 const size = (bytes?: number | null) => bytes == null ? "" : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
 export function useUpdater() {
+  const autoInstall=useRef(false);
   const [version, setVersion] = useState(packageInfo.version);
   const [info, setInfo] = useState<UpdateInfo | null>(null);
   const [progress, setProgress] = useState<UpdateProgress>(idle);
@@ -69,12 +71,19 @@ export function useUpdater() {
     return () => unlisten?.();
   }, [check]);
 
-  const act = async (command: string) => {
+  useEffect(()=>{
+    if(progress.status!=='ready'||!autoInstall.current)return;
+    autoInstall.current=false;
+    void invoke('install_downloaded_update').catch(cause=>setError(String(cause)));
+  },[progress.status]);
+  const act = async (command: string, installAfterDownload=false) => {
+    if(command==='download_update')autoInstall.current=installAfterDownload;
+    if(command==='cancel_update_download')autoInstall.current=false;
     setError(null);
     try {
       await invoke(command);
       if (command === "download_update") setProgress({ status: "downloading", downloaded_bytes: 0, total_bytes: info?.installer_size ?? null, installer_name: info?.installer_name ?? null, message: null });
-    } catch (cause) { setError(String(cause)); }
+    } catch (cause) { autoInstall.current=false;setError(String(cause)); }
   };
 
   return { version, info, progress, checking, error, open, setOpen, check, act };
@@ -83,10 +92,10 @@ export function useUpdater() {
 export type Updater = ReturnType<typeof useUpdater>;
 
 export function UpdateSettingsRow({ updater }: { updater: Updater }) {
-  return <div className="update-settings-row">
+  return <><div className="update-settings-row">
     <div><h3>Atualizações do aplicativo</h3><p>Versão {updater.version} · {updater.info?.available ? `Nova versão ${updater.info.latest_version} disponível` : updater.info ? "Você está na versão mais recente" : "Verifique se há uma nova versão"}</p></div>
     <button type="button" className="secondary" disabled={updater.checking} onClick={() => void updater.check(true)}><RefreshCw size={14} className={updater.checking ? "spin" : undefined}/>{updater.checking ? "Verificando…" : "Verificar agora"}</button>
-  </div>;
+  </div><ReleaseNotesSettings version={updater.version}/></>;
 }
 
 export function UpdateModal({ updater, gameRunning }: { updater: Updater; gameRunning: boolean }) {
@@ -106,11 +115,12 @@ export function UpdateModal({ updater, gameRunning }: { updater: Updater; gameRu
       {progress.status === "ready" && <p className="update-note">Download concluído. O instalador passou na verificação SHA-256.</p>}
       {gameRunning && progress.status === "ready" && <p className="update-note warning">Encerre o jogo antes de instalar a atualização.</p>}
       {info?.available && !info.installer_name && <p className="update-note warning">Esta versão ainda não tem um instalador NSIS x64 verificável. Abra o release para baixar manualmente.</p>}
+      {info?.available && info.install_supported && <p className="update-note">Ao baixar e atualizar, o aplicativo verifica o instalador, fecha, instala em modo silencioso e reabre.</p>}
       {info?.available && !info.install_supported && <p className="update-note">A instalação automática está disponível no aplicativo instalado, fora do modo de desenvolvimento.</p>}
       <footer>
         {info?.available && <button type="button" className="secondary" onClick={() => void updater.act("open_release_page")}><ExternalLink size={15}/>Ver manifesto</button>}
         {progress.status === "downloading" && <button type="button" className="secondary" onClick={() => void updater.act("cancel_update_download")}>Cancelar download</button>}
-        {info?.available && info.installer_name && info.install_supported && (progress.status === "idle" || progress.status === "failed") && <button type="button" className="primary" onClick={() => void updater.act("download_update")}><ArrowDownToLine size={16}/>Baixar atualização</button>}
+        {info?.available && info.installer_name && info.install_supported && (progress.status === "idle" || progress.status === "failed") && <button type="button" className="primary" disabled={gameRunning} onClick={() => void updater.act("download_update",true)}><ArrowDownToLine size={16}/>Baixar e atualizar</button>}
         {progress.status === "ready" && <button type="button" className="primary" disabled={gameRunning} onClick={() => void updater.act("install_downloaded_update")}>Instalar e reiniciar</button>}
         {!busy && <button type="button" className="secondary" onClick={() => updater.setOpen(false)}>Fechar</button>}
       </footer>

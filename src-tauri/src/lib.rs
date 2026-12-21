@@ -1,8 +1,12 @@
+mod visual;
+mod fonts;
 mod catalog;
 mod engines;
 mod models;
 mod metrics;
 mod session;
+mod game_report;
+mod unity_compat;
 mod updater;
 mod themes;
 use models::models_directory;
@@ -90,6 +94,8 @@ struct Game {
     integration_status: Option<String>,
     #[serde(default = "default_flow_mode")]
     flow_mode: String,
+    #[serde(default)]
+    unity_compat: Option<String>,
     #[serde(default)]
     intermediate_language: Option<String>,
 }
@@ -251,15 +257,17 @@ fn native_game_path(path: &Path) -> PathBuf {
 }
 
 fn pe_architecture(path: &Path) -> Option<String> {
-    let bytes = fs::read(path).ok()?;
-    if bytes.len() < 64 || &bytes[0..2] != b"MZ" {
-        return None;
-    }
-    let offset = u32::from_le_bytes(bytes[60..64].try_into().ok()?) as usize;
-    if offset + 6 > bytes.len() || &bytes[offset..offset + 4] != b"PE\0\0" {
-        return None;
-    }
-    match u16::from_le_bytes(bytes[offset + 4..offset + 6].try_into().ok()?) {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = fs::File::open(path).ok()?;
+    let mut header = [0;64];
+    file.read_exact(&mut header).ok()?;
+    if &header[..2] != b"MZ" { return None; }
+    let offset = u32::from_le_bytes(header[60..].try_into().ok()?);
+    file.seek(SeekFrom::Start(offset as u64)).ok()?;
+    let mut pe = [0;6];
+    file.read_exact(&mut pe).ok()?;
+    if &pe[..4] != b"PE\0\0" { return None; }
+    match u16::from_le_bytes(pe[4..].try_into().ok()?) {
         0x8664 => Some("x64".into()),
         0x014c => Some("x86".into()),
         _ => None,
@@ -353,6 +361,10 @@ fn list_games(app: AppHandle) -> Result<Vec<Game>, String> {
             game.icon_data = extract_icon(Path::new(&game.executable_path));
             changed |= game.icon_data.is_some();
         }
+        if game.engine == "Unreal" {
+            let detected = engines::by_name("Unreal")?.inspect(Path::new(&game.executable_path)).and_then(|m|m.runtime);
+            if game.runtime != detected { game.runtime = detected; changed = true; }
+        }
         let (integration_ready, integration_status) = integration_state(game);
         if game.integration_status.as_deref() != Some(&integration_status) {
             game.integration_status = Some(integration_status);
@@ -430,6 +442,7 @@ fn add_game(app: AppHandle, executable_path: String, engine_hint: Option<String>
         language_confidence: Some(language_confidence),
         integration_status: None,
         flow_mode: default_flow_mode(),
+        unity_compat: None,
         intermediate_language: None,
     };
     let (_, integration_status) = integration_state(&game);
@@ -483,6 +496,27 @@ fn remove_game(app: AppHandle, game_id: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn apply_unity_fix(app: AppHandle, game_id: String, mode: String) -> Result<Game, String> {
+    if session::game_is_running() { return Err("Aguarde o fim da sessão.".into()); }
+    let mut games = load_games(&app)?;
+    let game = games.iter_mut().find(|g| g.id == game_id).ok_or("Jogo não encontrado.")?;
+    if game.engine != "Unity" || game.runtime.as_deref() != Some("IL2CPP")
+        || !matches!(mode.as_str(), "scene" | "reduced" | "minimal") {
+        return Err("Correção incompatível com este jogo.".into());
+    }
+    if mode == "scene" {
+        let exe = native_game_path(Path::new(&game.executable_path));
+        if !unity_compat::Profile::new(&game_root(game)?).scene_compatible(&exe) {
+            return Err("A instalação mudou. Não foi possível aplicar a correção.".into());
+        }
+    }
+    game.unity_compat = Some(mode);
+    let updated = game.clone();
+    save_games(&app, &games)?;
+    Ok(updated)
+}
+
+#[tauri::command]
 fn configure_game(
     app: AppHandle,
     game_id: String,
@@ -491,6 +525,7 @@ fn configure_game(
     flow_mode: String,
     intermediate_language: Option<String>,
     rpg_maker_family: Option<String>,
+    unity_compat: Option<String>,
 ) -> Result<Game, String> {
     if flow_mode != "direct" && flow_mode != "chain" {
         return Err("Modo de fluxo inválido.".into());
@@ -503,6 +538,14 @@ fn configure_game(
         .iter_mut()
         .find(|game| game.id == game_id)
         .ok_or("Jogo não encontrado.")?;
+    if game.engine == "Unity" && game.runtime.as_deref() == Some("IL2CPP") {
+        if let Some(mode) = unity_compat {
+            if !matches!(mode.as_str(), "auto" | "standard" | "reduced" | "minimal" | "scene") {
+                return Err("Modo de compatibilidade Unity inválido.".into());
+            }
+            game.unity_compat = Some(mode);
+        }
+    }
     if game.engine == "RPG Maker" {
         if let Some(family) = rpg_maker_family {
             if !matches!(family.as_str(), "95" | "2000/2003" | "XP" | "VX" | "VX Ace" | "MV" | "MZ" | "Unite Mono" | "Unite IL2CPP") {
@@ -570,6 +613,7 @@ fn storage_paths(app: AppHandle) -> Result<StoragePaths, String> {
 #[tauri::command]
 fn open_storage_folder(app: AppHandle, kind: String) -> Result<(), String> {
     let directory = match kind.as_str() {
+        "reports" => app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("reports"),
         "data" => app.path().app_data_dir().map_err(|error| error.to_string())?,
         "models" => models_directory(&app)?,
         _ => return Err("Pasta desconhecida.".into()),
@@ -650,8 +694,13 @@ fn runtime_directory(app: &AppHandle) -> Result<PathBuf, String> {
     if cfg!(debug_assertions) {
         candidates.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/runtimes"));
     }
-    candidates.into_iter().find(|root| root.is_dir())
-        .ok_or_else(|| "Motores integrados ausentes. Reinstale o SFTranslator usando o instalador completo.".into())
+    candidates.into_iter().find(|root| root.join("manifest.json").is_file()
+        && (root.join("unity/lt.exe").is_file() || root.join("renpy/lt.exe").is_file()))
+        .ok_or_else(|| if cfg!(debug_assertions) {
+            "Motores de desenvolvimento ausentes ou incompletos. Abra pelo Dev.bat para preparar os runtimes.".into()
+        } else {
+            "Motores integrados ausentes. Reinstale o SFTranslator usando o instalador completo.".into()
+        })
 }
 
 #[tauri::command]
@@ -668,6 +717,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            themes::official_themes::restore_catalog(app.handle());
             let open = tauri::menu::MenuItem::with_id(app, "tray-open", "Abrir SFTranslator", true, None::<&str>)?;
             let quit = tauri::menu::MenuItem::with_id(app, "tray-quit", "Sair", true, None::<&str>)?;
             let menu = tauri::menu::Menu::with_items(app, &[&open, &quit])?;
@@ -711,10 +761,13 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            themes::official_themes::refresh_official_theme_catalog,
+            visual::set_visual_brand, fonts::import_custom_font, fonts::list_custom_fonts, fonts::read_custom_font,
             list_games,
             add_game,
             remove_game,
             configure_game,
+            apply_unity_fix,
             open_game_cache,
             open_game_folder,
             clear_game_cache,
@@ -760,7 +813,7 @@ mod tests {
             id: "id".into(), name: "game".into(), executable_path: "game.exe".into(), engine: "Unity".into(),
             runtime: None, suggested_rpg_maker_family: None, architecture: None, status: "Novo".into(), source_language: "ja".into(), target_language: "pb".into(),
             added_at: "now".into(), last_launch: None, icon_data: None, model_installed: false, detected_language: None,
-            language_confidence: None, integration_status: None, flow_mode: flow_mode.into(), intermediate_language: middle.map(str::to_string),
+            language_confidence: None, integration_status: None, flow_mode: flow_mode.into(), unity_compat: None, intermediate_language: middle.map(str::to_string),
         }
     }
     #[test]

@@ -1,3 +1,4 @@
+import {applyVisual} from "./applyVisual";
 import { invoke } from "@tauri-apps/api/core";
 import type { AppSettings } from "../types";
 import { defaultAppearance, themePresets, type LocalTheme } from "./presets";
@@ -29,7 +30,7 @@ export async function applyTheme(settings: AppSettings): Promise<void> {
   root.dataset.animatedIcons = appearance.animatedIcons ? "on" : "off";
   root.dataset.iconStyle = appearance.iconStyle;
   root.dataset.gradient = appearance.gradient === "none" && !baseTheme.gradient ? "off" : "on";
-  const props = ["--bg", "--panel", "--surface", "--surface-2", "--ember", "--ember-strong", "--ember-soft", "--accent-rgb", "--theme-gradient", "--theme-wallpaper", "--theme-font", "--theme-card-radius", "--theme-nav-radius", "--theme-window-shape", "--text", "--text-2", "--muted", "--theme-wallpaper-dim", "--theme-panel-opacity"];
+  const props = ["--disabled", "--ready", "--danger", "--status-warning", "--line-soft", "--line", "--bg", "--panel", "--surface", "--surface-2", "--ember", "--ember-strong", "--ember-soft", "--accent-rgb", "--theme-gradient", "--theme-wallpaper", "--theme-font", "--theme-card-radius", "--theme-nav-radius", "--theme-window-shape", "--text", "--text-2", "--muted", "--theme-wallpaper-dim", "--theme-panel-opacity"];
   props.forEach(prop => root.style.removeProperty(prop));
 
   let palette = {
@@ -142,4 +143,5 @@ export async function applyTheme(settings: AppSettings): Promise<void> {
       }
     } catch { /* Missing image falls back to the selected palette. */ }
   }
+  if(request===latestRequest)await applyVisual(appearance.visual ?? { motion: appearance.animations });
 }

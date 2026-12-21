@@ -7,6 +7,8 @@ import type { AppSettings } from "./types";
 import { applyTheme } from "./theme/applyTheme";
 import "./translator-ui.css";
 import "./theme/appearance.css";
+import "./styles/visual-system.css";
+import "./styles/family-interface.css";
 
 async function start() {
   const inTauri = "__TAURI_INTERNALS__" in window;

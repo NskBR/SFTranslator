@@ -20,6 +20,23 @@ pub(super) fn packaged_root(executable: &Path) -> Option<PathBuf> {
     None
 }
 
+// Restrict the experimental adapter to a matching packaged x64 binary.
+pub(super) fn shipping(executable: &Path) -> Option<PathBuf> {
+    let project = packaged_root(executable)?;
+    let name = project.file_name()?.to_str()?;
+    let bin = project.join("Binaries/Win64");
+    let shipping = bin.join(format!("{name}-Win64-Shipping.exe"));
+    if executable != shipping && executable != project.parent()?.join(format!("{name}.exe")) {
+        return None;
+    }
+    for folder in [project.parent()?, &project, &bin] {
+        if ["EasyAntiCheat","EasyAntiCheat_EOS","start_protected_game.exe",
+            "BattlEye","BEService.exe","EasyAntiCheat_EOS_Setup.exe"]
+            .iter().any(|name|folder.join(name).exists()) {return None;}
+    }
+    (crate::pe_architecture(&shipping).as_deref()==Some("x64")).then_some(shipping)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -38,6 +55,17 @@ mod tests {
         fs::write(project.join("Content/Paks/Example-Windows.utoc"), b"fixture").unwrap();
         assert_eq!(packaged_root(&launcher), Some(project.clone()));
         assert_eq!(packaged_root(&shipping), Some(project));
+        assert!(super::shipping(&launcher).is_none());
+        let mut pe = [0u8;70];
+        pe[..2].copy_from_slice(b"MZ");
+        pe[60]=64;
+        pe[64..].copy_from_slice(b"PE\0\0\x64\x86");
+        fs::write(&shipping,pe).unwrap();
+        assert_eq!(super::shipping(&launcher),Some(shipping.clone()));
+        assert_eq!(super::shipping(&shipping),Some(shipping.clone()));
+        assert!(super::shipping(&shipping.with_file_name("Unrelated.exe")).is_none());
+        fs::create_dir(root.join("EasyAntiCheat")).unwrap();
+        assert!(super::shipping(&launcher).is_none());
         fs::remove_dir_all(root).unwrap();
     }
 }

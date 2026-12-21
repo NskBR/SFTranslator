@@ -1,3 +1,4 @@
+use std::sync::{Mutex,OnceLock};
 use std::{io::Read, path::PathBuf, time::Duration};
 
 use serde::{Deserialize, Serialize};
@@ -15,8 +16,13 @@ pub struct OfficialAsset {
     pub bytes: u64,
 }
 
+static UPDATED:OnceLock<Mutex<Option<Vec<OfficialAsset>>>>=OnceLock::new();
 fn catalog() -> Result<Vec<OfficialAsset>, String> {
-    let assets: Vec<OfficialAsset> = serde_json::from_str(include_str!("official_manifest.json"))
+ if let Some(assets)=UPDATED.get_or_init(||Mutex::new(None)).lock().map_err(|e|e.to_string())?.clone(){return Ok(assets)}
+ parse_catalog(include_str!("official_manifest.json"))
+}
+fn parse_catalog(text:&str) -> Result<Vec<OfficialAsset>, String> {
+    let assets: Vec<OfficialAsset> = serde_json::from_str(text)
         .map_err(|e| format!("Catálogo de temas inválido: {e}"))?;
     for asset in &assets {
         let valid_id = !asset.id.is_empty()
@@ -136,4 +142,21 @@ mod tests {
         assert!(group(&assets, "cyberpunk-medium").is_err());
         assert!(group(&assets, "../escape").is_err());
     }
+}
+
+pub(crate) fn restore_catalog(app:&AppHandle){
+ if let Ok(dir)=app.path().app_data_dir(){if let Ok(text)=std::fs::read_to_string(dir.join("official-catalog.json")){if let Ok(data)=parse_catalog(&text){if let Ok(mut slot)=UPDATED.get_or_init(||Mutex::new(None)).lock(){*slot=Some(data);}}}}
+}
+#[tauri::command]
+pub async fn refresh_official_theme_catalog(app:AppHandle)->Result<Vec<OfficialAsset>,String>{
+ tauri::async_runtime::spawn_blocking(move||{
+  let client=reqwest::blocking::Client::builder().timeout(Duration::from_secs(30)).build().map_err(|e|e.to_string())?;
+  let mut response=client.get("https://raw.githubusercontent.com/NskBR/SFDownloader-App/main/themes/manifest.json").header("Cache-Control","no-cache").send().map_err(|_|"Não foi possível consultar o catálogo. Os temas offline foram mantidos.")?.error_for_status().map_err(|_|"Catálogo indisponível.")?;
+  let mut bytes=Vec::new();response.by_ref().take(1024*1024+1).read_to_end(&mut bytes).map_err(|e|e.to_string())?;
+  if bytes.len()>1024*1024{return Err("Catálogo excede o limite.".into())}
+  let text=std::str::from_utf8(&bytes).map_err(|e|e.to_string())?;let data=parse_catalog(text)?;
+  if data.is_empty(){return Err("Catálogo vazio.".into())}
+  let dir=app.path().app_data_dir().map_err(|e|e.to_string())?;std::fs::create_dir_all(&dir).map_err(|e|e.to_string())?;std::fs::write(dir.join("official-catalog.json"),text).map_err(|e|e.to_string())?;
+  *UPDATED.get_or_init(||Mutex::new(None)).lock().map_err(|e|e.to_string())?=Some(data.clone());Ok(data)
+ }).await.map_err(|e|e.to_string())?
 }

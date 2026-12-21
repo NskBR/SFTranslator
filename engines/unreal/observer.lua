@@ -17,7 +17,9 @@ local deferred_count = 0
 local serial = 0
 local applying = false
 local queued = 0
-local later = ExecuteInGameThreadWithDelay or ExecuteWithDelay
+local later = ExecuteInGameThreadWithDelay or function(delay, callback)
+    ExecuteWithDelay(delay, function() ExecuteInGameThread(callback) end)
+end
 
 local function emit(kind, widget, value)
     local file = io.open(log_path, "a")
@@ -29,7 +31,7 @@ local function emit(kind, widget, value)
 end
 
 local function classify(widget, value, kind)
-    if kind ~= "TEXT" and not (profile == "woman" and kind == "RICH") then return nil end
+    if kind ~= "TEXT" and not (profile ~= "cat" and kind == "RICH") then return nil end
     -- The bridge accepts 8192 UTF-8 bytes. Never cut a multibyte character
     -- in the middle: over-limit text is observed but not sent for translation.
     if #value > 8192 or value:match("^%s*$") then return nil end
@@ -37,6 +39,16 @@ local function classify(widget, value, kind)
         or widget:find("GameVer", 1, true) then return nil end
     if value:find("<", 1, true) or value:find("\\", 1, true)
         or (not value:match("%a") and not value:find("[\128-\255]")) then return nil end
+    if profile == "generic" then
+        -- Only plain UMG content. Preserve format parameters, paths and identifiers.
+        if value:find("[{}<>]") or value:find("://", 1, true) or value:find("%%[%d%.]*[a-zA-Z]")
+            or value:match("^/") or value:match("^%a$") or value:match("^%d+[%d: /%%%.]*$")
+            or value:match("^[%w_]+_[%w_]+$") or value:match("^%S+@%S+$")
+            or widget:lower():find("password",1,true) then return nil end
+        local key = widget:lower()
+        if key:find("dialog",1,true) or key:find("subtitle",1,true) then return "dialogue" end
+        return "menu"
+    end
     if profile == "woman" then
         if not widget:find("BP_GameInstance_C_", 1, true) then return nil end
         local leaf = widget:match("%.([^.]+)$") or ""
@@ -189,6 +201,7 @@ local function observe(context, incoming, kind)
     if not ok then emit("ERROR", kind, tostring(widget)); return end
     if not name or not value or value:match("^%s*$") then return end
     local category = classify(name, value, kind)
+    if profile == "generic" and (not category or rendered[name] == value) then return end
     if translate_enabled and category and cache[value] and cache[value] ~= value then
         local replaced = pcall(function() incoming:set(FText(cache[value])) end)
         if replaced then
@@ -212,7 +225,7 @@ local function observe(context, incoming, kind)
         local current = pending[key]
         if not current or current.token ~= token then return end
         pending[key] = nil
-        if last_sent[key] == current.value then return end
+        if last_sent[key] == current.value and profile ~= "generic" then return end
         last_sent[key] = current.value
         emit(kind, name, current.value)
         if translate_enabled and classify(name, current.value, kind) then

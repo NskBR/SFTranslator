@@ -160,7 +160,7 @@ mod tests {
             source_language: "ja".into(), target_language: "pb".into(),
             added_at: String::new(), last_launch: None, icon_data: None, model_installed: false,
             detected_language: None, language_confidence: None, integration_status: None,
-            flow_mode: "direct".into(), intermediate_language: None,
+            flow_mode: "direct".into(), unity_compat: None, intermediate_language: None,
         };
         assert_eq!(flow_key(&game), "ja_pb");
         game.flow_mode = "chain".into();

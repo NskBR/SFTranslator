@@ -1,22 +1,22 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "SFTranslator",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "identifier": "com.uat.desktop",
   "build": {
-    "beforeDevCommand": "npm run dev",
-    "devUrl": "http://127.0.0.1:1420",
-    "beforeBuildCommand": "npm run build",
+    "beforeDevCommand": "bun run dev",
+    "devUrl": "http://127.0.0.1:1425",
+    "beforeBuildCommand": "bun run build",
     "frontendDist": "../dist"
   },
   "app": {
     "windows": [
       {
         "title": "SFTranslator",
-        "width": 1171,
-        "height": 653,
-        "minWidth": 1171,
-        "minHeight": 653,
+        "width": 1104,
+        "height": 611,
+        "minWidth": 1104,
+        "minHeight": 611,
         "resizable": true,
         "visible": false,
         "decorations": false,
@@ -34,6 +34,7 @@
     "active": true,
     "targets": "nsis",
     "resources": {
+      "../engines/uat-unity/compat/LICENSE-XUnity.txt": "licenses/XUnity.txt",
       "resources/runtimes/": "runtimes/"
     },
     "icon": [

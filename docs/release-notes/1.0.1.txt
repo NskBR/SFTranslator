@@ -1,0 +1,39 @@
+SFTranslator 1.0.1 — Novos temas, compatibilidade Unity e testes com Unreal
+
+Unity e tradução
+- O SFTranslator identifica a arquitetura, o tipo de execução e a versão dos metadados do jogo para escolher os componentes de tradução.
+- Suporte aos metadados IL2CPP 108 do Unity 6.6 com BepInEx 794. A atualização de instalações gerenciadas preserva plugins e configurações e cria um backup.
+- Nova opção Correção de troca de cena para jogos com IL2CPP 108 e XUnity 5.6.1. Ela desativa a varredura de texturas ao mudar de cena e mantém a tradução de texto.
+- Se o SFTranslator reconhecer uma falha compatível, o Console oferece “Aplicar uma possível correção”. A escolha só vale para o jogo selecionado e entra em vigor na próxima abertura.
+- Para desfazer uma correção, escolha Padrão em Compatibilidade Unity. Os perfis Reduzido e Mínimo continuam disponíveis para testes. O Mínimo desativa a tradução via TextMesh Pro.
+
+Unreal Engine experimental
+- Agora é possível testar a tradução local de menus, diálogos e legendas UMG em outros jogos Unreal Win64 Shipping compatíveis.
+- Use apenas em jogos offline sem anticheat. O aplicativo pede confirmação antes de instalar o UE4SS e tenta retirar o carregador ao encerrar a sessão.
+- A tradução preserva marcadores de formatação reconhecidos e descarta respostas atrasadas quando o texto já mudou. Interfaces próprias, imagens e alguns textos fixos podem permanecer no idioma original.
+
+Console e diagnósticos
+- Em caso de falha, o Console mostra o código de saída e, quando disponível, o módulo indicado pelo Windows.
+- Os relatórios locais incluem trechos dos registros da sessão. No Unreal, o resumo indica se o observador conectou, quantos textos capturou e quantas traduções foram aplicadas.
+- Abra “Relatórios de falha” no Console ou em Diagnósticos para consultar sessões anteriores.
+
+Layout e navegação
+- Posicione a navegação à esquerda, à direita, no topo, no rodapé ou na barra de título.
+- Escolha se os ícones ficam centralizados na barra lateral recolhida e se as abas horizontais exibem nomes.
+- Dez estilos de botões da janela, incluindo Xbox, PlayStation, Nintendo e Apple. Ícones em contorno ou sólidos com animações.
+- Busca redesenhada, controles da biblioteca alinhados e tamanho mínimo de janela de 1104 × 611.
+- A biblioteca renderiza os itens próximos à área visível para reduzir a carga em coleções grandes.
+
+Temas e aparência
+- Novos temas claros e escuros e o tema especial Clássico 98, com controles e ícones próprios.
+- Galeria com prévias, variações de imagem e consulta de novos temas no GitHub.
+- Personalize fundo, cores, direção, intensidade, fontes e escala da interface. Importe fontes TTF e OTF.
+- Escolha o formato da janela e use contorno sólido, neon, RGB ou sem contorno. O desenho acompanha os recortes da janela.
+- Perfis RGB independentes para fundo, destaque e contorno.
+- Editores laterais com prévia ao vivo e opções Aplicar e Cancelar. Também é possível exportar, importar e restaurar a personalização.
+- Ajustes de contraste em temas claros e correções nos ícones da barra de título e na barra lateral recolhida.
+
+Movimento e atualizações
+- Controle das animações, duas intensidades de inércia e seis estilos de barra de rolagem.
+- Histórico de versões com opção de mostrar as novidades uma vez após cada atualização.
+- Ao escolher “Baixar e atualizar”, a instalação continua em modo silencioso após a verificação do pacote. A atualização fica bloqueada enquanto houver um jogo em execução.

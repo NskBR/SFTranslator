@@ -1188,10 +1188,41 @@ def _il2cpp_metadata_version(info):
     except (OSError, struct.error):
         return None
 
-def _managed_il2cpp_upgrade_needed(runtime, status, cfg, metadata_version):
+# be.793 rejects metadata above 106. Upgrade the entire interop stack together.
+_BE794_SHA256 = {
+    'x64': '0db23e255f957d8c8e1eb5fa4c3a02487b14b9440eb2864abf30e9ec76ca1f60',
+    'x86': '926a28ee84976c8c26a45a3dbc706f5ae8abdd019dd0ed6bd3f1beafc1e6bfdc',
+}
+_BE793_LIB = 'dd3bd5417cac3fd203b906a90dbae6719136e61f43c2b4eed55f56242bb10a14'
+
+def _requires_794(metadata, unity_version):
+    import re
+    match = re.match(r'^(\d+)\.(\d+)', unity_version or '')
+    return (metadata or 0) > 106 or bool(match and tuple(map(int, match.groups())) >= (6000, 6))
+
+def _loader_manifest(runtime, architecture, metadata, unity_version):
+    base = DEPENDENCIES[runtime, architecture]
+    if runtime != 'IL2CPP' or not _requires_794(metadata, unity_version):
+        return base
+    return dict(base, bepinex=(
+        'BepInEx 6.0.0-be.794 IL2CPP ' + architecture,
+        'https://builds.bepinex.dev/projects/bepinex_be/794/'
+        'BepInEx-Unity.IL2CPP-win-' + architecture + '-6.0.0-be.794%2B54792c7.zip',
+        _BE794_SHA256[architecture]))
+
+def _managed_il2cpp_upgrade_needed(runtime, status, cfg, metadata_version, unity_version=None):
     installed = cfg.get('installation', {})
     label = installed.get('bepinex', '')
-    if runtime != 'IL2CPP' or not status['bepinex'] or not status['runtime_match'] or metadata_version is None or metadata_version <= 29:
+    if runtime != 'IL2CPP' or not status['bepinex'] or not status['runtime_match']:
+        return False
+    modern = _requires_794(metadata_version, unity_version)
+    if modern:
+        lib = os.path.join(GAME_DIR, 'BepInEx', 'core', 'LibCpp2IL.dll')
+        if os.path.isfile(lib) and _sha256(lib) == _BE793_LIB:
+            if installed.get('runtime') != 'IL2CPP' or not label.startswith('BepInEx 6.0.0-be.793 IL2CPP'):
+                raise RuntimeError('BepInEx 793 externo incompatível com este Unity. Atualize para 794. Arquivos preservados.')
+            return True
+    if not modern and (metadata_version is None or metadata_version <= 29):
         return False
     if installed.get('runtime') == 'IL2CPP' and label.startswith('BepInEx 6.0.0-pre.2 IL2CPP'):
         return True
@@ -1362,13 +1393,14 @@ def install_bepinex_xunity(runtime=None, architecture=None, on_step=None):
     if detected_architecture in ('x86', 'x64') and architecture != detected_architecture:
         raise RuntimeError('arquitetura pedida ({}) difere da detectada ({})'.format(
             architecture, detected_architecture))
-    manifest = DEPENDENCIES.get((runtime, architecture))
-    if not manifest:
+    if (runtime, architecture) not in DEPENDENCIES:
         raise RuntimeError('sem modulo para {} {}'.format(runtime, architecture))
     status = installation_status(info)
     cfg = load_config()
     metadata_version = _il2cpp_metadata_version(info) if runtime == 'IL2CPP' else None
-    upgrade_bepinex = _managed_il2cpp_upgrade_needed(runtime, status, cfg, metadata_version)
+    unity_version = info.get('unity_version')
+    manifest = _loader_manifest(runtime, architecture, metadata_version, unity_version)
+    upgrade_bepinex = _managed_il2cpp_upgrade_needed(runtime, status, cfg, metadata_version, unity_version)
     if runtime == 'IL2CPP':
         print('[INFO] Unity {} | IL2CPP metadata {} | BepInEx upgrade: {}'.format(
             info.get('unity_version') or 'desconhecido',

@@ -1,3 +1,4 @@
+import {VirtualDownloadList} from "../components/VirtualItems";
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ChevronDown, ChevronRight, Gamepad2, LayoutGrid, List, Pencil, Play, Plus, Search, Square, Terminal, Trash2 } from "../components/icons";
 import type { Game } from "../types";
@@ -92,7 +93,7 @@ export function LibraryPage({ games, hasGames, engineNames, engineAvailability, 
   return <div className="page library-page">
     <h1 className="sr-only">Biblioteca</h1>
     <div className="library-header">
-      <label className="search"><Search size={16}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar na biblioteca..."/></label>
+      <label className="search"><span className="library-search-icon"><Search size={16}/></span><input aria-label="Buscar na biblioteca" value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar na biblioteca..."/></label>
       <div className="library-actions">
         <LibraryDropdown label="Filtrar por motor" value={filter} options={[{ value: "Todos", label: "Todos os motores" }, ...engineNames.map(name => ({ value: name, label: name }))]} onChange={setFilter}/>
         <div className="library-sort">
@@ -109,7 +110,7 @@ export function LibraryPage({ games, hasGames, engineNames, engineAvailability, 
         ? <section className="empty-card library-empty"><Search size={30}/><h2>Nenhum jogo encontrado</h2><p>Altere a busca ou escolha outro motor no filtro.</p></section>
         : <section className="empty-card library-empty"><div className="empty-art"><div/><Gamepad2 size={38}/></div><h2>Nenhum jogo na biblioteca</h2><p>Use “Adicionar jogo” acima para selecionar um executável e preparar a tradução.</p><div className="empty-steps"><div><b>1</b><span><strong>Selecione o jogo</strong><small>Escolha o executável principal.</small></span></div><div><b>2</b><span><strong>Defina o fluxo</strong><small>Use um modelo instalado ou baixe outro.</small></span></div><div><b>3</b><span><strong>Inicie e traduza</strong><small>Acompanhe tudo pelo console interno.</small></span></div></div></section>
       : <section className={`game-grid view-${view}`}>
-          {games.map(game => {
+          <VirtualDownloadList items={games} view={view} renderItem={game => {
             const isRunning = game.id === activeGameId;
             const install = installationState(game, engineAvailability[game.engine]);
             return <article className={`game-card install-${install.kind} ${isRunning ? "running" : ""}`} key={game.id} title={install.kind === "unavailable" ? game.integrationStatus : undefined} onClick={event => {
@@ -134,7 +135,7 @@ export function LibraryPage({ games, hasGames, engineNames, engineAvailability, 
               <time className="game-last-launch"><span>Última execução</span><b>{game.lastLaunch ? new Date(game.lastLaunch).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "Nunca iniciado"}</b></time>
               <div className="row-actions">{isRunning ? <><button className="play-action" onClick={onConsole} title="Abrir console" aria-label={`Abrir console de ${game.name}`}><Terminal size={17}/></button><button className="stop-action" onClick={onStop} title="Encerrar jogo" aria-label={`Encerrar ${game.name}`}><Square size={13} fill="currentColor"/></button></> : <button className="play-action" onClick={() => onLaunch(game)} title={isTestOnlyGame(game) ? "Abrir para teste, sem tradução" : game.engine === "RPG Maker" ? `Iniciar tradução ${game.runtime||"RPG Maker"}` : "Iniciar jogo"} aria-label={`Iniciar ${game.name}`}><Play size={17} fill="currentColor"/></button>}<button className="more-action" onClick={() => onSelect(game)} title="Editar jogo"><Pencil size={15}/></button><button className="model-delete" onClick={() => onDelete(game)} title="Remover jogo" aria-label={`Remover ${game.name}`}><Trash2 size={15}/></button></div>
             </article>;
-          })}
+          }}/>
         </section>}
   </div>;
 }

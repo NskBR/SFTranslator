@@ -157,7 +157,7 @@ mod tests {
             language_confidence: None,
             integration_status: None,
             flow_mode: "chain".into(),
-            intermediate_language: Some("en".into()),
+            unity_compat: None, intermediate_language: Some("en".into()),
         };
         install(&root, &game, 5002).unwrap();
         install(&root, &game, 5003).unwrap();

@@ -20,6 +20,7 @@ export interface Game {
   integrationStatus?: string;
   flowMode: "direct" | "chain";
   intermediateLanguage?: string;
+  unityCompat?: string;
 }
 
 export interface AppSettings {
@@ -30,6 +31,7 @@ export interface AppSettings {
 }
 
 export interface ThemePreferences {
+  visual?: import("./theme/visualSettings").VisualSettings;
   accent: string | null;
   background: string | null;
   panel: string | null;

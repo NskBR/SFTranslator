@@ -15,28 +15,32 @@ use super::{bridge, detect};
 const MARKER: &str = ".sftranslator-observer";
 const VERSION: &str = "ue4ss-v3.0.1-1147-g919ffaca";
 
+const FILES: [&str; 6] = ["dwmapi.dll", "ue4ss/UE4SS.dll", "ue4ss/UE4SS-settings.ini",
+        "ue4ss/LICENSE", "ue4ss/Mods/mods.txt", "ue4ss/Mods/mods.json"];
+
+pub(super) fn ready(runtimes:&Path)->bool {
+    FILES.iter().chain(std::iter::once(&"ue4ss/Mods/SFTranslatorObserver/Scripts/main.lua"))
+        .all(|file|runtimes.join("unreal").join(file).is_file())
+}
+
 pub(super) fn installed(project: &Path) -> bool {
     let bin = project.join("Binaries/Win64");
     bin.join(MARKER).is_file()
-        && bin.join("dwmapi.dll").is_file()
         && bin.join("ue4ss/UE4SS.dll").is_file()
         && bin.join("ue4ss/Mods/SFTranslatorObserver/Scripts/main.lua").is_file()
 }
 
-fn install(game: &Game, runtimes: &Path, log_path: &Path, bridge_path: &Path, translate: bool) -> Result<PathBuf, String> {
-    let executable = native_game_path(Path::new(&game.executable_path));
+fn install(selected: &Path, runtimes: &Path, log_path: &Path, bridge_path: &Path, translate: bool) -> Result<PathBuf, String> {
+    let executable = native_game_path(selected);
     let project = detect::packaged_root(&executable).ok_or("Pacote Unreal não encontrado.")?;
     let project_name = project.file_name().and_then(|name| name.to_str()).unwrap_or("");
-    if !matches!(project_name, "CatIslandPetrichor" | "WomanSimulator") {
-        return Err("O observador Unreal inicial foi preparado apenas para os jogos de teste conhecidos; nenhum hook foi instalado neste jogo.".into());
-    }
+    detect::shipping(&executable).ok_or("Pacote Unreal incompatível com a tradução UMG.")?;
     let bin = project.join("Binaries/Win64");
     if !bin.join(format!("{project_name}-Win64-Shipping.exe")).is_file() {
         return Err(format!("Binário Shipping do {project_name} não encontrado."));
     }
     let source = runtimes.join("unreal");
-    let files = ["dwmapi.dll", "ue4ss/UE4SS.dll", "ue4ss/UE4SS-settings.ini",
-        "ue4ss/LICENSE", "ue4ss/Mods/mods.txt", "ue4ss/Mods/mods.json"];
+    let files = FILES;
     for relative in files.iter().chain(std::iter::once(&"ue4ss/Mods/SFTranslatorObserver/Scripts/main.lua")) {
         if !source.join(relative).is_file() {
             return Err(format!("Observador Unreal ausente no aplicativo: {relative}. Execute npm run runtimes antes do build."));
@@ -61,9 +65,13 @@ fn install(game: &Game, runtimes: &Path, log_path: &Path, bridge_path: &Path, tr
         .map_err(|error| error.to_string())?;
     let lua_bridge = serde_json::to_string(&bridge_path.to_string_lossy().to_string())
         .map_err(|error| error.to_string())?;
+    let proxy = bin.join("dwmapi.dll");
+    if proxy.exists() && fs::read(&proxy).map_err(|e|e.to_string())? != fs::read(source.join("dwmapi.dll")).map_err(|e|e.to_string())? {
+        return Err("O carregador do jogo foi alterado. Instalação preservada.".into());
+    }
     // Mark ownership before copying so a failed installation can be retried safely.
     fs::write(&marker, VERSION).map_err(|error| error.to_string())?;
-    for relative in files {
+    for relative in &files[1..] {
         let destination = bin.join(relative);
         if let Some(parent) = destination.parent() {
             fs::create_dir_all(parent).map_err(|error| error.to_string())?;
@@ -78,8 +86,17 @@ fn install(game: &Game, runtimes: &Path, log_path: &Path, bridge_path: &Path, tr
     fs::write(script_path, template.replace("OBSERVER_LOG_PATH", &lua_path)
         .replace("OBSERVER_BRIDGE_PATH", &lua_bridge)
         .replace("OBSERVER_TRANSLATE_ENABLED", if translate { "true" } else { "false" })
-        .replace("OBSERVER_PROFILE", if project_name == "WomanSimulator" { "\"woman\"" } else { "\"cat\"" }))
+        .replace("OBSERVER_PROFILE", match project_name { "WomanSimulator" => r#""woman""#, "CatIslandPetrichor" => r#""cat""#, _ => r#""generic""# }))
         .map_err(|error| error.to_string())?;
+    // Activate last. If setup fails, never leave a partial loader active.
+    if !proxy.exists() {
+        let mut dest = OpenOptions::new().create_new(true).write(true).open(&proxy).map_err(|e|e.to_string())?;
+        if let Err(e) = fs::File::open(source.join("dwmapi.dll")).and_then(|mut src| std::io::copy(&mut src,&mut dest)) {
+            drop(dest);
+            fs::remove_file(&proxy).ok();
+            return Err(e.to_string());
+        }
+    }
     Ok(project)
 }
 
@@ -89,6 +106,7 @@ fn tail(app: AppHandle, path: PathBuf, stop: Arc<AtomicBool>, translate: bool) -
         let mut remainder = Vec::new();
         let mut captured = 0;
         let mut ready = false;
+        let (mut applied, mut intercepted, mut errors) = (0,0,0);
         loop {
             if let Ok(mut file) = OpenOptions::new().read(true).open(&path) {
                 if file.metadata().is_ok_and(|meta| meta.len() < offset) {
@@ -107,6 +125,12 @@ fn tail(app: AppHandle, path: PathBuf, stop: Arc<AtomicBool>, translate: bool) -
                             let kind = parts.next().unwrap_or("");
                             let widget = parts.next().unwrap_or("");
                             let value = parts.next().unwrap_or("");
+                            match kind {
+                                "APPLY" => applied += 1,
+                                "INTERCEPT" => intercepted += 1,
+                                "MISS" | "REVERT" | "ERROR" => errors += 1,
+                                _ => {}
+                            }
                             match kind {
                                 "READY" => {
                                     ready = true;
@@ -141,6 +165,11 @@ fn tail(app: AppHandle, path: PathBuf, stop: Arc<AtomicBool>, translate: bool) -
             if stop.load(Ordering::Relaxed) { break; }
             thread::sleep(Duration::from_millis(250));
         }
+        let summary = format!("UMG · conectado: {} · capturas: {captured} · aplicações confirmadas: {applied} · substituições em cache: {intercepted} · erros ou reversões: {errors}", if ready {"sim"} else {"não"});
+        session_log(&app,"system",&summary);
+        if let Err(error) = fs::write(path.with_extension("summary"), summary) {
+            session_log(&app,"error",format!("Falha ao salvar resumo UMG: {error}"));
+        }
         if !ready {
             session_log(&app, "error", "O observador Unreal não confirmou conexão. Nenhum texto foi identificado nesta sessão.");
         } else if captured == 0 {
@@ -167,16 +196,57 @@ pub(super) fn start(app: &AppHandle, game: &Game, runtimes: &Path, port: Option<
             }
         }
     }
-    let project = install(game, runtimes, &log_path, &bridge_path, port.is_some())?;
+    let project = install(Path::new(&game.executable_path), runtimes, &log_path, &bridge_path, port.is_some())?;
     session_log(app, "system", format!(
         "Hook Unreal instalado em {}. {}",
         project.display(), if port.is_some() { "Diálogos e menus selecionados usarão o Argos local." }
             else { "Captura somente leitura para mapear os widgets deste jogo." }
     ));
+    let proxy = project.join("Binaries/Win64/dwmapi.dll");
+    let source = runtimes.join("unreal/dwmapi.dll");
+    let report_app = app.clone();
     let log_thread = tail(app.clone(), log_path, stop.clone(), port.is_some());
     let bridge_thread = port.map(|port| bridge::start(app.clone(), game.clone(), bridge_path, port, stop));
     Ok(thread::spawn(move || {
         log_thread.join().ok();
+        if let (Ok(current),Ok(expected)) = (fs::read(&proxy),fs::read(&source)) {
+            if current == expected {
+                if let Err(err) = fs::remove_file(&proxy) {
+                    session_log(&report_app,"error",format!("Não foi possível retirar o carregador Unreal da sessão: {err}"));
+                }
+            }
+        }
         if let Some(bridge_thread) = bridge_thread { bridge_thread.join().ok(); }
     }))
+}
+
+#[cfg(test)]
+#[test]
+fn generic_offline_installation_and_conflict() {
+    let root = std::env::temp_dir().join(format!("sft-ue-{}",uuid::Uuid::new_v4()));
+    let bin = root.join("Example/Binaries/Win64");
+    fs::create_dir_all(&bin).unwrap();
+    fs::create_dir_all(root.join("Example/Content/Paks")).unwrap();
+    fs::write(root.join("Example/Content/Paks/test.pak"),b"test").unwrap();
+    let exe=bin.join("Example-Win64-Shipping.exe");
+    let mut pe=[0u8;70]; pe[..2].copy_from_slice(b"MZ"); pe[60]=64;
+    pe[64..].copy_from_slice(b"PE\0\0\x64\x86");
+    fs::write(&exe,pe).unwrap();
+    let runtime=root.join("runtime");
+    let script="ue4ss/Mods/SFTranslatorObserver/Scripts/main.lua";
+    for path in FILES.iter().chain(std::iter::once(&script)) {
+        let dest=runtime.join("unreal").join(path);
+        fs::create_dir_all(dest.parent().unwrap()).unwrap();
+        fs::write(dest,if *path==script {include_str!("../../../../engines/unreal/observer.lua")} else {"fixture"}).unwrap();
+    }
+    let setup=||install(&exe,&runtime,&root.join("log"),&root.join("bridge"),true);
+    let proxy=bin.join("dwmapi.dll");
+    fs::write(&proxy,b"foreign").unwrap();
+    assert!(setup().is_err());
+    assert_eq!(fs::read(&proxy).unwrap(),b"foreign");
+    fs::remove_file(&proxy).unwrap();
+    setup().unwrap();
+    assert!(fs::read_to_string(bin.join(script)).unwrap().contains(r#"local profile = "generic""#));
+    assert!(proxy.is_file());
+    fs::remove_dir_all(root).unwrap();
 }

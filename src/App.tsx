@@ -1,3 +1,6 @@
+import {normalizeVisual,type VisualSettings} from "./theme/visualSettings";
+import {useScrollInertia} from "./hooks/useScrollInertia";
+import {VisualOutline} from "./theme/VisualOutline";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -13,6 +16,7 @@ import type { AppSettings, EngineHealth, Game, TranslationModel } from "./types"
 import type { DownloadTask, SessionLine } from "./types";
 import { DeleteGameModal } from "./components/Common";
 import { AboutModal } from "./components/AboutModal";
+import {ReleaseNotes} from "./components/ReleaseNotes";
 import { UpdateModal, UpdateSettingsRow, useUpdater } from "./components/Updater";
 import { LibraryPage } from "./pages/LibraryPage";
 import { GameDetails, Wizard } from "./pages/GameConfig";
@@ -43,6 +47,10 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
       return { ...initialSettings, theme };
     } catch { return initialSettings; }
   });
+  const [visualPreview,setVisualPreview]=useState<VisualSettings|null>(null);
+  const visual=visualPreview??normalizeVisual(settings.appearance.visual);
+  useScrollInertia(visual.inertia,visual.strength);
+  useEffect(()=>{const preview=(e:Event)=>setVisualPreview((e as CustomEvent<VisualSettings>).detail);window.addEventListener('sft-visual-preview',preview);return()=>window.removeEventListener('sft-visual-preview',preview);},[]);
   const settingsSaveQueue = useRef<Promise<unknown>>(Promise.resolve());
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("Todos");
@@ -54,7 +62,7 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
   const [gamePendingDeletion, setGamePendingDeletion] = useState<Game>();
   const [sessionLines, setSessionLines] = useState<SessionLine[]>([]);
   const [sessionRunning, setSessionRunning] = useState(false);
-  const { sidebarRef, width: sidebarWidth, resizing: isResizingSidebar, compact: isSidebarCompact, startResize: startSidebarResize, toggleWidth: toggleSidebarWidth } = useSidebarWidth();
+  const { sidebarRef, width: sidebarWidth, resizing: isResizingSidebar, compact: isSidebarCompact, startResize: startSidebarResize, toggleWidth: toggleSidebarWidth } = useSidebarWidth(visual.layout);
   const inTauri = "__TAURI_INTERNALS__" in window;
   const appWindow = inTauri ? getCurrentWindow() : undefined;
 
@@ -92,7 +100,7 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
       { engine: "Ren'Py", sourceFound: true, runtimeFound: true, modelFound: true, details: "Hook moderno e legado; servidor local LibreTranslate/Argos." },
       { engine: "Unity", sourceFound: true, runtimeFound: true, modelFound: false, details: "Instalador BepInEx/XUnity para Mono e IL2CPP." },
       { engine: "RPG Maker", sourceFound: true, runtimeFound: true, modelFound: false, details: "MV/MZ e Unite com integração local; versões antigas com OCR local e sobreposição." },
-      { engine: "Unreal", sourceFound: true, runtimeFound: true, modelFound: false, development: true, details: "Observador de texto experimental para CatIslandPetrichor; tradução ainda não implementada." }
+      { engine: "Unreal", sourceFound: true, runtimeFound: true, modelFound: false, development: true, details: "Tradução experimental UMG para pacotes Unreal Win64 Shipping." }
     ]);
   }, []);
   useEffect(() => {
@@ -132,14 +140,14 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
     if (!game) return;
     if (game.engine === "Unreal" && isTestOnlyGame(game)) {
       setPage("Biblioteca");
-      setToast(`${game.name} cadastrado para teste de reconhecimento. A tradução Unreal ainda não está disponível.`);
+      setToast(`${game.name} cadastrado para teste de reconhecimento. Este pacote não atende aos requisitos da tradução Unreal Win64.`);
       return;
     }
     setSelectedGame(game);
     setPage("Adicionar jogo");
   };
 
-  const configureGame = async (game: Game, sourceLanguage: string, targetLanguage: string, flowMode: "direct"|"chain", intermediateLanguage?: string, rpgMakerFamily?: string) => {
+  const configureGame = async (game: Game, sourceLanguage: string, targetLanguage: string, flowMode: "direct"|"chain", intermediateLanguage?: string, rpgMakerFamily?: string, unityCompat?: string) => {
     try {
       const testOnly = isTestOnlyGame({...game,runtime:rpgMakerFamily||game.runtime});
       const pairs = flowMode === "chain" ? [[sourceLanguage, "en"], ["en", targetLanguage]] : [[sourceLanguage, targetLanguage]];
@@ -148,14 +156,14 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
         if (!requiredModel) throw new Error(`Fluxo indisponível: ${from.toUpperCase()} → ${to.toUpperCase()}`);
         if (!testOnly && !requiredModel.installed && !await downloadModel(requiredModel)) return;
       }
-      const updated = await invoke<Game>("configure_game", { gameId: game.id, sourceLanguage, targetLanguage, flowMode, intermediateLanguage, rpgMakerFamily });
+      const updated = await invoke<Game>("configure_game", { gameId: game.id, sourceLanguage, targetLanguage, flowMode, intermediateLanguage, rpgMakerFamily, unityCompat });
       await refresh(); setSelectedGame(undefined); setPage("Biblioteca");
       setToast(testOnly ? "Jogo cadastrado para teste de reconhecimento." : game.engine === "Unreal" ? "Fluxo Unreal experimental salvo. O hook será atualizado ao iniciar o jogo." : game.engine === "RPG Maker" ? ["95","2000/2003","XP","VX","VX Ace"].includes(rpgMakerFamily||game.runtime||"") ? `Fluxo ${rpgMakerFamily} salvo. O OCR local será iniciado com o jogo.` : `Fluxo ${rpgMakerFamily||game.runtime} salvo. A integração será instalada ao iniciar o jogo.` : updated.modelInstalled ? "Configuração salva. O fluxo está disponível." : "Configuração salva. Baixe o fluxo necessário em Modelos.");
     } catch (e) { setToast(String(e)); }
   };
 
   const updateSettings = (next: AppSettings) => {
-    setSettings(next);
+    setVisualPreview(null);setSettings(next);
     settingsSaveQueue.current = settingsSaveQueue.current.catch(() => undefined).then(() =>
       invoke<AppSettings>("update_settings", { settings: next })
     ).catch(error => { setToast(String(error)); });
@@ -190,8 +198,10 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
       if (sessionGame?.id !== game.id) setToast(`Já existe uma sessão ativa: ${sessionGame?.name}. Encerre o jogo antes de iniciar outro.`);
       return;
     }
+    const unrealConfirmed=game.engine==="Unreal"&&!isTestOnlyGame(game);
+    if(unrealConfirmed && !await confirm("O SFTranslator instalará o UE4SS na pasta do jogo para traduzir textos UMG. A compatibilidade varia e o jogo pode fechar. Use apenas em jogos offline sem anticheat. Deseja testar?",{title:"Tradução Unreal experimental",kind:"warning",okLabel:"Testar tradução",cancelLabel:"Cancelar"}))return;
     setSessionGame(game); setSessionLines([]); setSessionRunning(true); setPage("Console");
-    try { await invoke("launch_game", { gameId: game.id }); await refresh(); }
+    try { await invoke("launch_game", { gameId: game.id, unrealConfirmed }); await refresh(); }
     catch (e) { setSessionRunning(false); setSessionLines([{kind:"error",text:String(e)}]); }
   };
   const stopGame = async () => {
@@ -302,10 +312,10 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
               ? "Palavras e resultados registrados em sessões de tradução monitoradas."
             : "SFTranslator monitora os componentes locais dos motores integrados.";
 
-  return <div className="shell">
-    <AppTitlebar health={health} version={updater.version} updateVersion={updater.info?.available ? updater.info.latest_version : undefined} onUpdate={() => updater.setOpen(true)} onMinimize={() => { void appWindow?.minimize(); }} onMaximize={() => { void appWindow?.toggleMaximize(); }} onClose={() => { void appWindow?.close(); }} onDrag={() => { void appWindow?.startDragging(); }}/>
+  return <div className="shell"><VisualOutline value={visual}/>
+    <AppTitlebar visual={visual} page={page} onNavigate={setPage} compact={isSidebarCompact} onAbout={()=>setAboutOpen(true)} health={health} version={updater.version} updateVersion={updater.info?.available ? updater.info.latest_version : undefined} onUpdate={() => updater.setOpen(true)} onMinimize={() => { void appWindow?.minimize(); }} onMaximize={() => { void appWindow?.toggleMaximize(); }} onClose={() => { void appWindow?.close(); }} onDrag={() => { void appWindow?.startDragging(); }}/>
     <div className={`workspace ${isResizingSidebar ? "workspace-resizing" : ""}`}>
-      <AppSidebar sidebarRef={sidebarRef} width={sidebarWidth} compact={isSidebarCompact} page={page} setPage={setPage} gamesCount={games.length} installedModelCount={installedModelCount} sessionRunning={sessionRunning} sessionGame={sessionGame} aboutOpen={aboutOpen} aboutButtonRef={aboutButtonRef} onAbout={() => setAboutOpen(true)} onResize={startSidebarResize} onToggleWidth={toggleSidebarWidth}/>
+      <AppSidebar visual={visual} sidebarRef={sidebarRef} width={sidebarWidth} compact={isSidebarCompact} page={page} setPage={setPage} gamesCount={games.length} installedModelCount={installedModelCount} sessionRunning={sessionRunning} sessionGame={sessionGame} aboutOpen={aboutOpen} aboutButtonRef={aboutButtonRef} onAbout={() => setAboutOpen(true)} onResize={startSidebarResize} onToggleWidth={toggleSidebarWidth}/>
       <main>
         {page === "Biblioteca" && (selectedGame
           ? <GameDetails game={selectedGame} models={models} experimentalEnabled={settings.enableExperimentalChainedFlow} onBack={() => setSelectedGame(undefined)} onRemove={() => setGamePendingDeletion(selectedGame)} onSave={configureGame} onOpenCache={() => openGameCache(selectedGame)} onClearCache={() => clearGameCache(selectedGame)}/>
@@ -314,7 +324,10 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
         {page === "Modelos" && <Models models={models} games={games} onOpenGame={openGameDetails} onDelete={deleteModel} onDownload={downloadModel}/>} 
         {page === "Downloads" && <DownloadsPage tasks={downloads}/>} 
         {page === "Console" && sessionGame && (
-          <SessionPage game={sessionGame} lines={sessionLines} running={sessionRunning} onBack={() => setPage("Biblioteca")} onRestart={() => launchGame(sessionGame)} onStop={stopGame}/>
+          <SessionPage onFixApplied={updated=>{
+            setGames(list=>list.map(g=>g.id===updated.id?updated:g));
+            setSessionGame(current=>current?.id===updated.id?updated:current);
+          }} game={sessionGame} lines={sessionLines} running={sessionRunning} onBack={() => setPage("Biblioteca")} onRestart={() => launchGame(sessionGame)} onStop={stopGame}/>
         )}
         {page === "Console" && !sessionGame && <EmptyPage icon={Terminal} title="Console" text="Inicie um jogo pela biblioteca para acompanhar a instalação e a tradução. O histórico da última sessão fica disponível aqui enquanto o aplicativo estiver aberto."/>}
         {page === "Diagnósticos" && <Diagnostics health={health} onAddRpgMaker={() => beginAddGame("RPG Maker")} onAddUnreal={() => beginAddGame("Unreal")}/>}
@@ -330,7 +343,7 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
       version={updater.version}
       onClose={() => { setAboutOpen(false); aboutButtonRef.current?.focus(); }}
     />}
-    <UpdateModal updater={updater} gameRunning={sessionRunning}/>
+    <ReleaseNotes version={updater.version}/><UpdateModal updater={updater} gameRunning={sessionRunning}/>
     {toast && <div className="toast" onClick={() => setToast(undefined)}>{toast}<X size={15}/></div>}
   </div>;
 }

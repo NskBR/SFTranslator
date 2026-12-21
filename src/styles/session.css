@@ -30,3 +30,11 @@
 .terminal-output i { color: var(--ember); font-style: normal; }
 .terminal-output .error { color: #ff8a8a; }
 
+
+.session-diagnosis { margin-bottom:10px; padding:10px 14px; font-size:13px; line-height:1.45; overflow-wrap:anywhere; background:rgba(226,82,82,.11); border-left:3px solid #df5252; border-radius:7px; }
+.session-page .terminal > footer .secondary { min-height:26px; padding:3px 9px; font-size:12px; }
+.terminal-output p:is(.diagnosis,.report) { overflow-wrap:anywhere; user-select:text; }
+.session-fix { display:flex; flex-wrap:wrap; align-items:center; gap:10px 18px; margin-top:9px; }
+.session-fix > div { flex:1 1 260px; }
+.session-fix button { min-height:34px; display:inline-flex; align-items:center; gap:7px; }
+.session-diagnosis:has(.session-fix) { background:var(--surface); color:var(--text); max-height:45%; overflow:auto; }

@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ThemePreferences {
+    visual: Option<serde_json::Value>,
     accent: Option<String>,
     background: Option<String>,
     panel: Option<String>,
@@ -22,7 +23,7 @@ pub struct ThemePreferences {
 
 impl Default for ThemePreferences {
     fn default() -> Self {
-        Self { accent: None, background: None, panel: None, surface: None,
+        Self { visual: None, accent: None, background: None, panel: None, surface: None,
             font: "system".into(), gradient: "none".into(), gradient_angle: 135,
             animations: true, animated_icons: true, icon_style: "default".into(), image_id: None,
             local_theme_id: None, official_theme_id: None, local_theme_variant: 0, custom_css: String::new() }
@@ -38,6 +39,7 @@ fn valid_hash(value: &str) -> bool {
 }
 
 pub fn validate_appearance(value: &ThemePreferences) -> Result<(), String> {
+    if let Some(visual)=&value.visual {super::super::visual::validate(visual)?;}
     for color in [&value.accent, &value.background, &value.panel, &value.surface].into_iter().flatten() {
         if !valid_hex(color) { return Err("Use cores hexadecimais de seis dígitos.".into()); }
     }

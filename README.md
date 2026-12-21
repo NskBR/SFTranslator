@@ -9,10 +9,12 @@ Os adaptadores de cada motor, a sessão compartilhada e o catálogo de modelos e
 Execute os comandos abaixo diretamente na raiz do repositório. `src/`, `src-tauri/`, `engines/` e `scripts/` pertencem ao mesmo aplicativo.
 
 ```powershell
-npm install
-npm run runtimes
-npm run tauri dev
+bun install
+bun run runtimes
+bun run dev:app
 ```
+
+O modo de desenvolvimento usa Bun + Vite com recarga automática da interface em `http://127.0.0.1:1425`. Abra `Dev.bat` ou execute `bun run dev:app` para testar na janela nativa. Alterações em React/CSS aparecem sem gerar instalador; alterações em Rust recompilam o backend. O alvo de compilação fica em `%LOCALAPPDATA%\SFTranslator\build-target`, fora do OneDrive. Para conferir apenas a interface no navegador, execute `bun run dev:web`. A instalação do Bun está documentada em https://bun.com/docs/installation.
 
 O backend Rust detecta jogos Unity (Mono/IL2CPP e arquitetura), Ren'Py e algumas famílias de RPG Maker e persiste a biblioteca no diretório de dados da aplicação. As pastas em `engines/` contêm os fontes dos adaptadores usados para gerar os motores de tradução integrados.
 

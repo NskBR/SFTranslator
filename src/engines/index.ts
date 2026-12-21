@@ -14,7 +14,7 @@ export interface EnginePresentation {
 const presentations: EnginePresentation[] = [renpyPresentation, unityPresentation, rpgMakerPresentation, unrealPresentation];
 
 export function isTestOnlyGame(game: Pick<Game, "engine" | "runtime" | "executablePath">): boolean {
-  return game.engine === "Unreal" && !/(CatIslandPetrichor|WomanSimulator)/i.test(game.executablePath);
+  return game.engine === "Unreal" && game.runtime !== "UMG Win64";
 }
 
 export function enginePresentation(name: string): EnginePresentation {

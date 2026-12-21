@@ -142,7 +142,7 @@
 .settings-toggle-row .switch { flex: 0 0 auto; }
 .settings-info-panel h2 { margin-bottom: 8px; }
 .settings-path { display: block; overflow: hidden; margin-bottom: 12px; padding: 10px; border-radius: 8px; color: var(--text-2); background: var(--panel); font: var(--font-label)/1.4 ui-monospace, Consolas, monospace; text-overflow: ellipsis; white-space: nowrap; }
-.settings-update-panel { max-width: 700px; }
+.settings-update-panel { width: 100%; max-width: none; }
 .switch { width: 38px; height: 21px; padding: 3px; border-radius: 12px; background: var(--surface-2); }
 .switch i { display: block; width: 15px; height: 15px; border-radius: 50%; background: var(--muted); }
 .switch.on { background: var(--ember-soft); }
@@ -168,3 +168,4 @@
 .update-modal footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
 .update-modal footer button { display: inline-flex; align-items: center; gap: 7px; }
 
+.game-file-card:has(.rpg-family-select) { overflow-y: auto; }

@@ -1,7 +1,7 @@
 {
   "name": "uat-desktop",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,12 +9,16 @@
     "test:rpgmaker": "node --test engines/rpgmaker/mz/SFTranslator.test.cjs",
     "release": "powershell -ExecutionPolicy Bypass -File scripts/release.ps1",
     "runtimes": "powershell -ExecutionPolicy Bypass -File scripts/prepare-runtimes.ps1",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "test:ui": "vitest run",
+    "dev:app": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev.ps1",
+    "dev:web": "vite --host 127.0.0.1"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.8.0",
     "@tauri-apps/plugin-dialog": "^2.4.0",
     "country-flag-icons": "^1.6.20",
+    "kineticons": "0.3.0",
     "lucide-react": "^0.468.0",
     "motion": "^14.9.0",
     "react": "^18.3.1",
@@ -22,10 +26,14 @@
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.8.0",
+    "@testing-library/react": "^16.3.3",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
     "@vitejs/plugin-react": "^4.3.4",
+    "jsdom": "^26.1.0",
     "typescript": "~5.6.2",
-    "vite": "^6.0.5"
-  }
+    "vite": "^6.0.5",
+    "vitest": "^3.2.7"
+  },
+  "packageManager": "bun@1.5.0"
 }

@@ -16,29 +16,18 @@ impl EngineAdapter for Unreal {
 
     fn translation_available(&self, game: &Game) -> bool {
         let selected = crate::native_game_path(Path::new(&game.executable_path));
-        detect::packaged_root(&selected).is_some_and(|root| {
-            matches!(root.file_name().and_then(|name| name.to_str()),
-                Some("CatIslandPetrichor" | "WomanSimulator"))
-        })
+        detect::shipping(&selected).is_some()
     }
 
     fn launch_path(&self, game: &Game) -> PathBuf {
         let selected = crate::native_game_path(Path::new(&game.executable_path));
-        if let Some(project) = detect::packaged_root(&selected) {
-            if let Some(name) = project.file_name().and_then(|name| name.to_str()) {
-                if matches!(name, "CatIslandPetrichor" | "WomanSimulator") {
-                    let shipping = project.join(format!("Binaries/Win64/{name}-Win64-Shipping.exe"));
-                    if shipping.is_file() { return shipping; }
-                }
-            }
-        }
-        selected
+        detect::shipping(&selected).unwrap_or(selected)
     }
 
     fn inspect(&self, executable: &Path) -> Option<EngineMatch> {
         detect::packaged_root(executable)?;
         Some(EngineMatch {
-            runtime: Some("Pacote Windows (teste)".into()),
+            runtime: Some(if detect::shipping(executable).is_some() { "UMG Win64" } else { "Pacote Windows (teste)" }.into()),
             architecture: pe_architecture(executable),
         })
     }
@@ -46,15 +35,14 @@ impl EngineAdapter for Unreal {
     fn integration_state(&self, game: &Game) -> (bool, String) {
         let executable = crate::native_game_path(Path::new(&game.executable_path));
         let project = detect::packaged_root(&executable);
-        let name = project.as_ref().and_then(|root| root.file_name()).and_then(|name| name.to_str()).unwrap_or("").to_owned();
-        if !matches!(name.as_str(), "CatIslandPetrichor" | "WomanSimulator") {
-            return (false, "Reconhecimento Unreal disponível; hook ainda não preparado para este jogo".into());
+        if detect::shipping(&executable).is_none() {
+            return (false, "Somente reconhecimento. É necessário um pacote Win64 Shipping compatível sem anticheat.".into());
         }
         let installed = project.is_some_and(|root| observer::installed(&root));
         (installed, if installed {
-            "Hook experimental instalado; Argos será iniciado junto com o jogo".into()
+            "UMG experimental preparado. O carregador será ativado ao testar.".into()
         } else {
-            "Hook experimental será instalado ao iniciar o jogo".into()
+            "UMG experimental disponível para teste offline.".into()
         })
     }
 
@@ -76,10 +64,8 @@ impl EngineAdapter for Unreal {
         stop_tail: Arc<AtomicBool>,
     ) -> Result<EngineSession, String> {
         let executable = crate::native_game_path(Path::new(&game.executable_path));
-        let project_name = detect::packaged_root(&executable)
-            .and_then(|root| root.file_name().and_then(|name| name.to_str()).map(str::to_owned));
-        if !matches!(project_name.as_deref(), Some("CatIslandPetrichor" | "WomanSimulator")) {
-            session_log(app, "system", "Unreal: este jogo ainda abre sem observador. A captura inicial está restrita aos jogos de teste conhecidos.");
+        if detect::shipping(&executable).is_none() {
+            session_log(app, "system", "Unreal: apenas reconhecimento. Integração UMG indisponível para este pacote.");
             return Ok(EngineSession { server: None, port: None, log_tail: None, marker: None });
         }
         let launcher = runtimes.join("unity/lt.exe");
@@ -126,15 +112,14 @@ impl EngineAdapter for Unreal {
         EngineHealth {
             engine: self.name().into(),
             source_found: true,
-            runtime_found: runtimes.is_some_and(|root| root.join("unreal/ue4ss/UE4SS.dll").is_file()
-                && root.join("unity/lt.exe").is_file()),
+            runtime_found: runtimes.is_some_and(|root| self.runtime_ready(root)),
             model_found: models_present,
             development: true,
-            details: "Tradução UMG experimental para CatIslandPetrichor e Woman Simulator (UE 5.6), ainda pendente de validação visual no Woman Simulator. Outros títulos Unreal permanecem sem hook.".into(),
+            details: "Tradução experimental de textos UMG em jogos Unreal Win64 Shipping. Use apenas em jogos offline sem anticheat.".into(),
         }
     }
 
     fn runtime_ready(&self, runtimes: &Path) -> bool {
-        runtimes.join("unreal/ue4ss/UE4SS.dll").is_file() && runtimes.join("unity/lt.exe").is_file()
+        observer::ready(runtimes) && runtimes.join("unity/lt.exe").is_file()
     }
 }
