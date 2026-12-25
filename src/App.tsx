@@ -30,15 +30,18 @@ import { initialSettings } from "./theme/presets";
 import { AppSidebar, AppTitlebar } from "./components/layout/AppChrome";
 import { useLibraryPreferences } from "./hooks/useLibraryPreferences";
 import { useSidebarWidth } from "./hooks/useSidebarWidth";
+import { screenshotGames, screenshotModels } from "./demo/screenshotData";
+
+const screenshotMode = import.meta.env.DEV && new URLSearchParams(window.location.search).has("screenshot-demo");
 
 function App({ bootSettings }: { bootSettings?: AppSettings }) {
   const updater = useUpdater();
-  const [page, setPage] = useState("Biblioteca");
+  const [page, setPage] = useState(() => screenshotMode && new URLSearchParams(window.location.search).get("page") === "modelos" ? "Modelos" : "Biblioteca");
   const [aboutOpen, setAboutOpen] = useState(false);
   const aboutButtonRef = useRef<HTMLButtonElement>(null);
-  const [games, setGames] = useState<Game[]>([]);
+  const [games, setGames] = useState<Game[]>(screenshotMode ? screenshotGames : []);
   const [health, setHealth] = useState<EngineHealth[]>([]);
-  const [models, setModels] = useState<TranslationModel[]>([]);
+  const [models, setModels] = useState<TranslationModel[]>(screenshotMode ? screenshotModels : []);
   const [settings, setSettings] = useState<AppSettings>(() => {
     if (bootSettings) return bootSettings;
     try {
@@ -95,7 +98,7 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
     if (errors.length) throw new Error(errors.map(result => String(result.reason)).join("; "));
   };
   useEffect(() => {
-    if (inTauri) refresh().catch(e => setToast(String(e)));
+    if (inTauri && !screenshotMode) refresh().catch(e => setToast(String(e)));
     else setHealth([
       { engine: "Ren'Py", sourceFound: true, runtimeFound: true, modelFound: true, details: "Hook moderno e legado; servidor local LibreTranslate/Argos." },
       { engine: "Unity", sourceFound: true, runtimeFound: true, modelFound: false, details: "Instalador BepInEx/XUnity para Mono e IL2CPP." },
@@ -313,6 +316,7 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
             : "SFTranslator monitora os componentes locais dos motores integrados.";
 
   return <div className="shell"><VisualOutline value={visual}/>
+    {screenshotMode && <div className="screenshot-demo-label" aria-label="Dados demonstrativos">DEMONSTRAÇÃO · DADOS FICTÍCIOS</div>}
     <AppTitlebar visual={visual} page={page} onNavigate={setPage} compact={isSidebarCompact} onAbout={()=>setAboutOpen(true)} health={health} version={updater.version} updateVersion={updater.info?.available ? updater.info.latest_version : undefined} onUpdate={() => updater.setOpen(true)} onMinimize={() => { void appWindow?.minimize(); }} onMaximize={() => { void appWindow?.toggleMaximize(); }} onClose={() => { void appWindow?.close(); }} onDrag={() => { void appWindow?.startDragging(); }}/>
     <div className={`workspace ${isResizingSidebar ? "workspace-resizing" : ""}`}>
       <AppSidebar visual={visual} sidebarRef={sidebarRef} width={sidebarWidth} compact={isSidebarCompact} page={page} setPage={setPage} gamesCount={games.length} installedModelCount={installedModelCount} sessionRunning={sessionRunning} sessionGame={sessionGame} aboutOpen={aboutOpen} aboutButtonRef={aboutButtonRef} onAbout={() => setAboutOpen(true)} onResize={startSidebarResize} onToggleWidth={toggleSidebarWidth}/>
@@ -343,7 +347,7 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
       version={updater.version}
       onClose={() => { setAboutOpen(false); aboutButtonRef.current?.focus(); }}
     />}
-    <ReleaseNotes version={updater.version}/><UpdateModal updater={updater} gameRunning={sessionRunning}/>
+    {!screenshotMode && <ReleaseNotes version={updater.version}/>}<UpdateModal updater={updater} gameRunning={sessionRunning}/>
     {toast && <div className="toast" onClick={() => setToast(undefined)}>{toast}<X size={15}/></div>}
   </div>;
 }

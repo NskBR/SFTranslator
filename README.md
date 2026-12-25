@@ -1,12 +1,38 @@
-# SFTranslator — Tauri 2
+# SFTranslator
 
-Aplicativo unificado com motores Ren'Py e Unity empacotados no instalador. RPG Maker MV/MZ têm tradução experimental via plugin JavaScript; RPG Maker Unite identificado pelos assemblies usa a integração Unity BepInEx/XUnity. Todos compartilham o mesmo Argos local. RPG Maker 95, 2000/2003 e XP/VX/VX Ace tentam OCR local experimental com sobreposição de texto na janela do jogo; não alteram arquivos do jogo e dependem dos idiomas OCR instalados no Windows. Ainda faltam testes com jogos dessas famílias. Unreal reconhece pacotes Windows e oferece tradução UMG experimental para widgets selecionados de CatIslandPetrichor e Woman Simulator. O menu principal do Woman Simulator foi identificado no log, mas a aplicação visual das traduções ainda precisa de teste. Consulte [RUNTIME.md](RUNTIME.md) para arquitetura, dependências e verificação.
+Tradutor local de jogos para Windows, feito com Tauri 2, React e Rust. O aplicativo reúne a biblioteca de jogos, modelos Argos, configuração dos fluxos e um console que mostra a tradução durante a sessão. O motor de tradução roda localmente e é compartilhado pelos adaptadores.
 
-Os adaptadores de cada motor, a sessão compartilhada e o catálogo de modelos estão descritos em [Arquitetura dos motores](docs/ENGINE_ARCHITECTURE.md).
+> As capturas abaixo mostram a interface real com **dados de demonstração**. Os títulos dos jogos são reais; caminhos, estados, datas e modelos exibidos são fictícios. Nenhum jogo ou modelo é distribuído neste repositório.
+
+![Biblioteca do SFTranslator com jogos de demonstração](docs/screenshots/biblioteca.jpg)
+
+![Modelos universais com dados de demonstração](docs/screenshots/modelos.jpg)
+
+## Motores
+
+| Motor | Integração atual |
+| --- | --- |
+| Ren'Py | Hooks para versões modernas e legadas; tradução pelo servidor local. |
+| Unity Mono e IL2CPP | Instalação de BepInEx e XUnity compatíveis com o runtime detectado. O jogo instala a integração ao iniciar. |
+| RPG Maker MV/MZ | Plugin JavaScript para diálogos, escolhas e textos de interface que o plugin consegue alcançar. |
+| RPG Maker Unite | Integração Unity BepInEx/XUnity. |
+| RPG Maker 95, 2000/2003, XP/VX/VX Ace | OCR local experimental com sobreposição na janela do jogo. Depende dos idiomas OCR do Windows e do modo de exibição. |
+| Unreal | Integração UMG experimental em jogos Win64 compatíveis. A cobertura varia conforme a implementação da interface do jogo. |
+
+As versões de RPG Maker são sugeridas quando a estrutura do jogo permite a identificação, mas a escolha final é feita pelo usuário. Unreal continua experimental. Veja [arquitetura dos motores](docs/ENGINE_ARCHITECTURE.md) e [detalhes dos runtimes](RUNTIME.md) para limites e dependências.
+
+## Como funciona
+
+1. Adicione o executável do jogo à biblioteca e confirme o motor e, quando necessário, sua versão.
+2. Escolha origem e destino. O fluxo direto usa um modelo `origem → destino`; o fluxo experimental em cadeia usa `origem → inglês → destino` e exige os dois modelos.
+3. Instale os modelos Argos pelo aplicativo. Eles ficam no diretório de dados do SFTranslator e são reutilizados entre jogos compatíveis.
+4. Inicie o jogo pela biblioteca. O console acompanha a preparação do motor, o servidor local e as traduções. O cache evita traduzir repetidamente o mesmo texto no mesmo fluxo.
+
+Os runtimes locais entram no instalador. A integração específica de alguns jogos, como BepInEx/XUnity para Unity, pode ser obtida e instalada ao iniciar conforme a versão do jogo. A primeira abertura de um jogo IL2CPP pode demorar enquanto o BepInEx gera as assemblies de interop.
 
 ## Desenvolvimento
 
-Execute os comandos abaixo diretamente na raiz do repositório. `src/`, `src-tauri/`, `engines/` e `scripts/` pertencem ao mesmo aplicativo.
+Execute na raiz do repositório:
 
 ```powershell
 bun install
@@ -14,22 +40,16 @@ bun run runtimes
 bun run dev:app
 ```
 
-O modo de desenvolvimento usa Bun + Vite com recarga automática da interface em `http://127.0.0.1:1425`. Abra `Dev.bat` ou execute `bun run dev:app` para testar na janela nativa. Alterações em React/CSS aparecem sem gerar instalador; alterações em Rust recompilam o backend. O alvo de compilação fica em `%LOCALAPPDATA%\SFTranslator\build-target`, fora do OneDrive. Para conferir apenas a interface no navegador, execute `bun run dev:web`. A instalação do Bun está documentada em https://bun.com/docs/installation.
+`Dev.bat` também inicia o aplicativo em desenvolvimento. `bun run dev:web` abre somente a interface no navegador. React/CSS recarregam sem novo instalador; mudanças em Rust recompilam o backend. O alvo de compilação fica em `%LOCALAPPDATA%\SFTranslator\build-target`.
 
-O backend Rust detecta jogos Unity (Mono/IL2CPP e arquitetura), Ren'Py e algumas famílias de RPG Maker e persiste a biblioteca no diretório de dados da aplicação. As pastas em `engines/` contêm os fontes dos adaptadores usados para gerar os motores de tradução integrados.
+Para conferir as telas de documentação com dados fictícios, inicie `bun run dev:web` e acesse `http://127.0.0.1:1425/?screenshot-demo` ou `http://127.0.0.1:1425/?screenshot-demo&page=modelos`. Esse modo só existe em builds de desenvolvimento no navegador e não consulta a biblioteca do usuário.
 
-## Catálogo e modelos
+O catálogo Argos distribuído está em `src-tauri/resources/argos-index.json`. O índice local pode complementá-lo; os modelos instalados são reconhecidos pelos seus `metadata.json` no diretório de dados. Os fontes dos adaptadores ficam em `engines/`.
 
-O catálogo oficial Argos está incluído em `src-tauri/resources/argos-index.json` e é incorporado ao executável. Uma cópia nova do repositório não precisa ter `models/argos-translate/index.json` para listar ou baixar fluxos. O índice local, quando válido, complementa o catálogo incluído. Para atualizar o catálogo distribuído, substitua esse recurso pelo JSON de https://raw.githubusercontent.com/argosopentech/argospm-index/main/index.json e execute `cargo test --lib` em `src-tauri`.
+## Atualizações e publicação
 
-Os modelos instalados são detectados pelos arquivos `metadata.json` em `models/argos-translate/packages` no diretório de dados da aplicação, independentemente do catálogo. Downloads temporários não são considerados instalados. Ambos os servidores recebem esse caminho por `UAT_MODELS_DIR`.
+O atualizador consulta o manifesto público do SFTranslator no Worker/Filebase ao abrir o aplicativo e também quando o usuário escolhe **Verificar agora**. Ele compara versões, verifica tamanho e SHA-256 do instalador e só instala depois da ação do usuário. Um jogo ativo precisa ser encerrado antes da instalação. A instalação automática não é oferecida em `tauri dev`.
 
-A localização dos motores usa os recursos instalados do aplicativo. `npm run release` gera os runtimes e os inclui no instalador; os binários gerados não são versionados no Git. Modelos são mantidos no diretório de dados do aplicativo, com cópia inicial dos modelos legados quando disponíveis.
+Para gerar um release, altere a versão em `package.json` e execute `Build.bat` ou `bun run release`. O build sincroniza `src-tauri/Cargo.toml` e `src-tauri/tauri.conf.json` e gera o setup NSIS em `release/`. Escreva as notas em `docs/release-notes/<versão>.txt` e siga [o procedimento de publicação no Filebase](docs/filebase-release.md). O publicador verifica o arquivo final antes de promover `latest.json`. Releases de código no GitHub podem ser publicados separadamente; o atualizador atual usa o manifesto do Worker.
 
-## Atualizações no Windows
-
-O aplicativo instalado consulta o release mais recente de [NskBR/SFTranslator](https://github.com/NskBR/SFTranslator/releases) ao abrir. A versão também pode ser verificada manualmente em **Configurações → Atualizações do aplicativo**. Quando há uma versão maior, ele baixa o instalador NSIS x64 oficial, confere tamanho e SHA-256 publicados pelo GitHub e só instala após o usuário clicar em **Instalar e reiniciar**. Um jogo ativo precisa ser encerrado antes da instalação. A instalação automática não é oferecida em `tauri dev`.
-
-A versão `v0.1.0` já publicada não contém esse atualizador; usuários dela precisarão instalar manualmente a primeira versão que o inclua. Depois disso, a verificação automática passa a funcionar nas versões seguintes.
-
-Para publicar uma atualização, aumente a mesma versão `X.Y.Z` em `package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf.json`; execute `npm run release`; então publique um release GitHub com tag `vX.Y.Z` e anexe `release/SFTranslator_X.Y.Z_x64-setup.exe`. O instalador precisa ser o asset do release, não apenas um arquivo no código-fonte. O script também gera `release/SHA256SUMS.txt` para conferência. O atualizador requer o campo `digest` SHA-256 do asset na API do GitHub; releases antigos que oferecem somente MSI continuam disponíveis para instalação manual.
+As versões anteriores à migração para manifesto consultavam a API do GitHub. Para migrar essas instalações, o primeiro instalador novo precisa chegar pelo atualizador antigo ou ser instalado manualmente.
