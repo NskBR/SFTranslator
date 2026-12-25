@@ -2,7 +2,7 @@
 
 Tradutor local de jogos para Windows, feito com Tauri 2, React e Rust. O aplicativo reúne a biblioteca de jogos, modelos Argos, configuração dos fluxos e um console que mostra a tradução durante a sessão. O motor de tradução roda localmente e é compartilhado pelos adaptadores.
 
-> As capturas abaixo mostram a interface real com **dados de demonstração**. Os títulos dos jogos são reais; caminhos, estados, datas e modelos exibidos são fictícios. Nenhum jogo ou modelo é distribuído neste repositório.
+> As capturas abaixo mostram a interface na **dimensão mínima da janela (1104 × 611)**, com dados de demonstração. Os títulos e as capas dos jogos são reais; caminhos, estados, datas e modelos exibidos são fictícios. As imagens vêm das páginas oficiais de [To the Moon](https://store.steampowered.com/app/206440/), [Hollow Knight](https://store.steampowered.com/app/367520/), [Stray](https://store.steampowered.com/app/1332010/) e [OMORI](https://store.steampowered.com/app/1150690/) na Steam. A presença de um jogo na imagem não confirma compatibilidade ou teste pelo SFTranslator. Nenhum jogo ou modelo é distribuído neste repositório.
 
 ![Biblioteca do SFTranslator com jogos de demonstração](docs/screenshots/biblioteca.jpg)
 
