@@ -78,7 +78,7 @@
 }
 
 ::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
 ::-webkit-scrollbar-thumb { border-radius: 999px; background: rgba(255, 255, 255, .16); }
 ::-webkit-scrollbar-thumb:hover { background: var(--ember); }
 

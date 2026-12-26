@@ -7,9 +7,12 @@ pub fn validate(value:&Value)->Result<(),String>{
  Ok(())
 }
 #[tauri::command]
-pub fn set_visual_brand(window:tauri::WebviewWindow,classic:bool)->Result<(),String>{
+pub fn set_visual_brand(window:tauri::WebviewWindow,classic:bool,pixels:Option<Vec<u8>>)->Result<(),String>{
  let app=window.app_handle();
- let icon=if classic{tauri::image::Image::new_owned(include_bytes!("../icons/classic98.rgba").to_vec(),32,32)}else{app.default_window_icon().cloned().ok_or("Ícone indisponível")?};
+ let icon=if let Some(data)=pixels {
+   if data.len()!=32*32*4 {return Err("Tamanho de ícone inválido".into());}
+   tauri::image::Image::new_owned(data,32,32)
+ } else if classic{tauri::image::Image::new_owned(include_bytes!("../icons/classic98.rgba").to_vec(),32,32)}else{app.default_window_icon().cloned().ok_or("Ícone indisponível")?};
  window.set_icon(icon.clone()).map_err(|e|e.to_string())?;
  if window.label()=="main"{if let Some(tray)=app.tray_by_id("sftranslator-tray"){tray.set_icon(Some(icon)).map_err(|e|e.to_string())?;}}
  Ok(())

@@ -1,0 +1,309 @@
+/* Shared spacing and theme-aware controls */
+.shell .settings-tabs {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+html:not([data-interface-style="classic98"])
+  .shell
+  :is(.primary, .secondary, .back-button) {
+  gap: 8px;
+  white-space: nowrap;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+html:not([data-interface-style="classic98"])
+  .shell
+  :is(.page, .session-page)
+  :is(h1, h2) {
+  letter-spacing: -0.025em;
+  line-height: 1.22;
+}
+.shell .titlebar-trailing .report-trigger {
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: var(--text-2);
+  width: 32px;
+  height: 29px;
+  border-radius: 8px;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.shell .report-trigger:hover {
+  color: var(--ember);
+  background: var(--ember-soft);
+}
+.feedback {
+  margin: auto;
+  width: min(570px, 95vw);
+  max-height: calc(100vh - 36px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+}
+.feedback[open] {
+  display: flex;
+  flex-direction: column;
+}
+.feedback::backdrop {
+  background: #0009;
+  backdrop-filter: blur(4px);
+}
+.feedback header,
+.feedback footer,
+.bug-files,
+.debug-list header,
+.cache-page article,
+.console-tabs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.feedback header,
+.feedback footer {
+  padding: 14px 20px;
+  justify-content: space-between;
+}
+.feedback h2,
+.debug-list h2,
+.cache-page h1 {
+  margin: 0;
+}
+.feedback footer {
+  border-top: 1px solid var(--line);
+  justify-content: flex-end;
+}
+.feedback section {
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 20px 18px;
+  display: grid;
+  gap: 12px;
+}
+.feedback label {
+  display: grid;
+  gap: 7px;
+  font-weight: 600;
+}
+.feedback textarea,
+.terminal-head input {
+  width: 100%;
+  padding: 10px 12px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font: 400 var(--font-body) / 1.45 var(--theme-font, sans-serif);
+  resize: vertical;
+  user-select: text;
+}
+.feedback label:first-of-type textarea {
+  min-height: 82px;
+}
+.feedback textarea:focus,
+.terminal-head input:focus {
+  outline: 1px solid var(--ember);
+}
+.bug-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+.feedback button:not(.primary),
+.console-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  justify-content: center;
+  background: var(--surface);
+  color: var(--text);
+  border: 0;
+  border-radius: 9px;
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: var(--font-small);
+  font-weight: 600;
+}
+.feedback button:hover,
+.console-tabs button:hover {
+  background: var(--surface-2);
+}
+.feedback button[aria-pressed="true"],
+.console-tabs button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px var(--ember);
+  color: var(--ember);
+  background: var(--ember-soft);
+}
+.feedback img {
+  max-width: 78%;
+  height: 56px;
+  object-fit: contain;
+}
+.feedback .bug-files,
+.debug-list details,
+.cache-page article {
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
+  border-radius: var(--radius);
+  padding: 14px;
+  backdrop-filter: blur(16px);
+}
+.feedback .bug-files button {
+  background: var(--panel);
+}
+.bug-files svg,
+.cache-page article svg {
+  color: var(--ember);
+}
+.bug-files div,
+.debug-list header div,
+.cache-page article div {
+  flex: 1;
+  min-width: 0;
+}
+.feedback small,
+.debug-list small,
+.cache-page small,
+.cache-page p {
+  display: block;
+  color: var(--text-2);
+  line-height: 1.55;
+  margin-top: 3px;
+}
+.feedback [role="alert"] {
+  margin: 0;
+  color: var(--danger);
+}
+.debug-list details,
+.cache-page article {
+  margin-top: 10px;
+}
+.debug-list summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.debug-list p,
+.debug-list pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.cache-page > div {
+  overflow: auto;
+  min-height: 0;
+}
+.cache-page article img {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+  border-radius: 9px;
+}
+.cache-page article :is(strong, small),
+.session-actions b {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cache-page article button,
+.debug-list header button,
+.feedback footer button {
+  min-height: 36px;
+  padding: 0 13px;
+}
+.console-tabs {
+  padding: 12px 18px 3px;
+  overflow-x: auto;
+  flex: none;
+  gap: 6px;
+}
+.console-tabs button {
+  max-width: 260px;
+  flex: none;
+  overflow: hidden;
+  white-space: nowrap;
+  justify-content: start;
+}
+.console-tabs i {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.console-tabs i.live {
+  background: var(--ready);
+}
+.session-actions b {
+  max-width: 28vw;
+}
+.shell .session-page .terminal {
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(16px);
+  color: var(--text);
+  font:
+    13px/1.6 "Cascadia Mono",
+    Consolas,
+    monospace;
+}
+.shell .session-page .terminal :is(.terminal-head, footer) {
+  background: var(--surface);
+  color: var(--text-2);
+  font: 600 var(--font-small) var(--theme-font, sans-serif);
+  gap: 10px;
+  flex-basis: 46px;
+}
+.terminal .terminal-head input {
+  width: min(28vw, 280px);
+  padding: 5px 10px;
+  margin-left: auto;
+}
+.shell .terminal-output p {
+  padding: 4px 8px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  margin: 0;
+  border-radius: 5px;
+}
+.terminal-output p:hover {
+  background: var(--line);
+}
+.terminal-output p.system {
+  color: var(--text-2);
+}
+.terminal-output p.translation {
+  background: var(--ember-soft);
+}
+.terminal-output p.error {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: color-mix(in srgb, var(--danger) 75%, var(--text));
+}
+.terminal-output p time {
+  flex: none;
+  color: var(--text-2);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-height: 670px) {
+  .shell aside nav {
+    gap: 4px;
+    overflow: auto;
+  }
+  .shell aside nav button {
+    min-height: 34px;
+  }
+  .feedback section {
+    gap: 9px;
+  }
+  .feedback header,
+  .feedback footer {
+    padding-block: 10px;
+  }
+}
+
+.console-tabs button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

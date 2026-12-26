@@ -65,7 +65,7 @@ fn changes(mode: &str) -> Vec<(&'static str, &'static str, &'static str)> {
     fields
 }
 
-fn set(text: &mut Vec<String>, section: &str, key: &str, value: Option<&str>) {
+pub(crate) fn set(text: &mut Vec<String>, section: &str, key: &str, value: Option<&str>) {
     let title = format!("[{section}]");
     let pos = text
         .iter()

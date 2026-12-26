@@ -67,9 +67,27 @@
         console.warn("[SFTranslator] Cache unavailable:", error);
     }
 
+    let saveTimer = null;
     function remember(original, translated) {
         cache.set(original, translated);
         if (cache.size > 1000) cache.delete(cache.keys().next().value);
+        // Coalesce disk writes for a burst of choices/menu entries. Memory is immediate.
+        if (fileSystem && typeof window.addEventListener === "function") {
+            if (saveTimer === null) saveTimer = setTimeout(saveCache, 200);
+        } else saveCache();
+    }
+
+    if (fileSystem && typeof window.addEventListener === "function") {
+        window.addEventListener("pagehide", () => {
+            if (saveTimer !== null) {
+                clearTimeout(saveTimer);
+                saveCache();
+            }
+        });
+    }
+
+    function saveCache() {
+        saveTimer = null;
         try {
             if (fileSystem) {
                 fileSystem.mkdirSync(require("path").dirname(cacheFile), { recursive: true });
@@ -125,7 +143,18 @@
         }).finally(() => { if (timer) clearTimeout(timer); });
     }
 
-    async function translatePlain(text) {
+    const pending = new Map();
+    function translatePlain(text) {
+        if (!pending.has(text)) {
+            const job = translateOnce(text);
+            pending.set(text, job);
+            const clear = () => pending.delete(text);
+            job.then(clear, clear);
+        }
+        return pending.get(text);
+    }
+
+    async function translateOnce(text) {
         if (!text.trim() || source === target) return text;
         if (cache.has(text)) return cache.get(text);
         try {
@@ -151,6 +180,29 @@
         const translated = await Promise.all(parts.map((part, index) =>
             index % 2 === 1 ? part : translatePlain(part)));
         return translated.join("");
+    }
+
+    // Help windows are also used by equipment, skill and custom menu plugins.
+    // Keep original text in game data and ignore replies for stale selections.
+    if (typeof Window_Help !== "undefined" && typeof Window_Help.prototype.setText === "function") {
+        const setHelp = Window_Help.prototype.setText;
+        const selections = new WeakMap();
+        Window_Help.prototype.setText = function(text) {
+            const previous = selections.get(this);
+            if (previous && previous.text === text && this._text === previous.visible) return;
+            const result = setHelp.apply(this, arguments);
+            const selection = { text, visible: this._text };
+            selections.set(this, selection);
+            if (typeof text === "string" && text.trim() && this._text === text) {
+                translateText(text).then(value => {
+                    if (selections.get(this) !== selection || this._text !== text || this._destroyed) return;
+                    if (value === text) { selections.delete(this); return; }
+                    setHelp.call(this, value);
+                    selection.visible = this._text;
+                }).catch(error => console.warn("[SFTranslator] Help window:", error));
+            }
+            return result;
+        };
     }
 
     // Database terms are text, while labels drawn into PNG assets are not.

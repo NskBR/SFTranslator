@@ -1,0 +1,292 @@
+html:root:not([data-interface-style="classic98"]) {
+  --font-label: 12px;
+  --font-small: 13px;
+  --font-body: 14px;
+  --font-title: 16px;
+  --font-heading: 25px;
+}
+html:not([data-interface-style="classic98"]) body {
+  font-weight: 500;
+}
+html:not([data-interface-style="classic98"]) .shell aside nav button {
+  font-size: 14px;
+  font-weight: 650;
+}
+html:not([data-interface-style="classic98"])
+  .shell
+  :is(
+    .primary,
+    .secondary,
+    .back-button,
+    .danger-button,
+    .start-session,
+    .ui-select-trigger,
+    .pair-users,
+    .compact-switch button
+  ) {
+  font-size: 13px;
+  font-weight: 650;
+}
+html:not([data-interface-style="classic98"])
+  .shell
+  .library-page
+  .game-title
+  h3 {
+  font-size: 16px;
+  font-weight: 730;
+}
+html:not([data-interface-style="classic98"])
+  .shell
+  :is(
+    .game-title p,
+    .game-last-launch b,
+    .game-info .status,
+    .library-dropdown-trigger,
+    .session-tab button,
+    .terminal-output,
+    .terminal-head input,
+    .cache-page > header input,
+    .settings-panel-heading p,
+    .visual-categories > button small,
+    .theme-caption b
+  ) {
+  font-size: 12px;
+  font-weight: 550;
+}
+html:not([data-interface-style="classic98"])
+  .shell
+  :is(.game-title p, .terminal-output) {
+  font-weight: 500;
+}
+html:not([data-interface-style="classic98"])
+  .shell
+  :is(
+    .settings-panel-heading h2,
+    .visual-categories > button strong,
+    .diagnostic-grid h3
+  ) {
+  font-size: 14px;
+  font-weight: 700;
+}
+html:not([data-interface-style="classic98"]) .shell .page .page-heading p {
+  font-size: 13px;
+}
+html[data-tone="dark"] .preferences .preference-tabs {
+  background: rgb(0 0 0 / 30%);
+}
+.preferences .preference-tabs {
+  display: flex;
+  flex: none;
+  gap: 3px;
+  padding: 4px;
+  background: color-mix(in srgb, var(--panel) 86%, transparent);
+  border-radius: var(--radius);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.preference-tabs button,
+.appearance-nav button {
+  display: flex;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 650;
+  height: 37px;
+  flex: 1 0 auto;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+}
+.preference-tabs button i {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--ember-soft);
+  box-shadow: inset 0 -2px var(--ember);
+  pointer-events: none;
+}
+.preference-tabs button:is([aria-current], :hover),
+.appearance-nav button:hover {
+  color: var(--text);
+}
+.preference-tabs button[aria-current] svg {
+  color: var(--ember);
+}
+.preferences .appearance-nav {
+  display: flex;
+  gap: 6px;
+  align-self: flex-start;
+}
+.appearance-nav button {
+  height: 31px;
+  padding: 0 14px;
+}
+.appearance-nav button[aria-pressed="true"] {
+  color: var(--ember);
+  background: var(--ember-soft);
+}
+html:not([data-interface-style="classic98"]) .preferences .settings-content {
+  padding: 12px 4px 14px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  scrollbar-gutter: stable;
+}
+.preferences .settings-content > * {
+  flex: none;
+}
+.settings-page.preferences .appearance-settings {
+  --panel-gap: 6px;
+  gap: var(--panel-gap);
+}
+.preferences .appearance-settings .visual-categories {
+  gap: var(--panel-gap);
+  margin: 0;
+}
+.preferences .appearance-settings .visual-studio-top {
+  margin: 0;
+  gap: 10px;
+}
+.preferences .appearance-settings .visual-studio-top button {
+  font-size: 13px;
+  min-height: 34px;
+  font-weight: 600;
+}
+.preferences .preference-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+}
+.preferences .preference-row code {
+  display: block;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  user-select: text;
+}
+.preferences .preference-row p {
+  max-width: 68ch;
+}
+.preferences
+  :is(.tray-preview, .route-example, .pref-links, .pref-links button) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: var(--font-small);
+}
+.preferences :is(.tray-preview, .route-example) {
+  padding: 6px 12px;
+  color: var(--text-2);
+}
+.preferences :is(.tray-preview, .route-example, .pref-links) svg {
+  color: var(--ember);
+}
+.preferences .pref-links button {
+  flex: 1;
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--family-card, var(--surface));
+  color: var(--text);
+  font-weight: 650;
+}
+.pref-links button svg:last-child {
+  margin-left: auto;
+}
+.preferences .settings-update-panel .update-settings-row {
+  background: transparent;
+  border: 0;
+  padding: 4px;
+}
+.preferences .release-settings {
+  gap: 14px;
+  margin-top: 14px;
+  padding-top: 14px;
+}
+.preferences .reports-panel .debug-list header {
+  flex-wrap: wrap;
+}
+.preferences .reports-panel .debug-list h2 {
+  font-size: 16px;
+}
+.preferences .reports-panel .debug-list details {
+  background: var(--panel);
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+.preferences .reports-panel .debug-list details[open] summary {
+  color: var(--ember);
+}
+@media (max-width: 1050px) {
+  .preference-tabs button {
+    gap: 5px;
+    padding: 0 7px;
+    font-size: 12px;
+  }
+}
+
+.preferences .family-app-themes .theme-grid {
+  display: grid !important;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 9px;
+}
+.preferences .family-app-themes .theme-grid .theme-tile {
+  width: 100%;
+  min-width: 0;
+  height: 154px;
+}
+.preferences .family-app-themes .theme-caption {
+  padding: 0;
+  flex: none;
+  height: 48px;
+  justify-content: flex-end;
+}
+.preferences .family-app-themes .theme-caption b {
+  white-space: normal;
+  line-height: 1.2;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.preferences .family-app-themes .theme-caption small {
+  line-height: 14px;
+}
+@media (max-width: 970px) {
+  .preferences .family-app-themes .theme-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+
+.preferences .visual-accent .settings-panel-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 0;
+}
+.preferences .visual-accent .accent-mode {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-left: auto;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+.accent-mode span[data-active=true] { color: var(--text); }
+
+.auto-scan-controls { display: flex; align-items: center; gap: 14px; }
+
+.preferences .scan-frequency {
+  grid-column: 2 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 176px;
+  align-items: center;
+  gap: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}

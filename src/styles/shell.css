@@ -1,5 +1,5 @@
 /* Titlebar: mesma escala e composição do SFDownloader. */
-.screenshot-demo-label { position: absolute; right: 142px; top: 7px; z-index: 900; padding: 5px 8px; border-radius: 6px; background: #111a22e8; color: #dbe6ed; border: 1px solid #ffffff32; font: 700 9px/1 'Segoe UI', sans-serif; letter-spacing: .06em; pointer-events: none; }
+.screenshot-demo-label { position: absolute; left: 24%; top: 9px; z-index: 900; padding: 5px 8px; border-radius: 6px; background: #111a22e8; color: #dbe6ed; border: 1px solid #ffffff32; font: 700 9px/1 'Segoe UI', sans-serif; letter-spacing: .06em; pointer-events: none; }
 .titlebar {
   position: relative;
   z-index: 50;

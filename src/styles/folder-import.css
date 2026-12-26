@@ -1,0 +1,135 @@
+.folder-import {
+  margin: auto;
+  width: min(670px, 94vw);
+  max-height: calc(100dvh - 70px);
+  padding: 0;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 20px 72px #0005;
+  font: inherit;
+}
+.folder-import[open] {
+  display: flex;
+  flex-direction: column;
+}
+.folder-import::backdrop {
+  background: #0007;
+  backdrop-filter: blur(5px);
+}
+.folder-import :is(header, footer, section, label) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.folder-import :is(header, footer, section) {
+  padding: 16px 20px;
+}
+.folder-import header {
+  border-bottom: 1px solid var(--line);
+}
+.folder-import header > svg {
+  color: var(--ember);
+}
+.folder-import header div {
+  min-width: 0;
+  flex: 1;
+}
+.folder-import header button {
+  color: var(--text-2);
+  padding: 8px;
+  border-radius: 8px;
+}
+.folder-import h2 {
+  font-size: 19px;
+  margin: 0;
+}
+.folder-import :is(small, strong) {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.folder-import small {
+  color: var(--text-2);
+  font-size: 12px;
+  margin-top: 3px;
+}
+.folder-import section {
+  flex-wrap: wrap;
+}
+.folder-import section label {
+  margin-right: auto;
+}
+.folder-import section[role="status"] {
+  display: block;
+}
+.folder-import progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  accent-color: var(--ember);
+  margin: 14px 0 8px;
+}
+.folder-import section[role="alert"] {
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+.folder-import label {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 650;
+}
+.folder-import input {
+  margin: 0;
+  flex: none;
+  accent-color: var(--ember);
+}
+.folder-games {
+  overflow: auto;
+  padding: 0 8px 10px;
+}
+.folder-games label {
+  padding: 10px 12px;
+  border-radius: 9px;
+}
+.folder-games label + label {
+  margin-top: 4px;
+}
+.folder-games label:has(:checked) {
+  background: var(--surface);
+}
+.folder-games label:hover,
+.folder-import header button:hover {
+  background: var(--ember-soft);
+}
+.folder-games .launcher-art {
+  width: 38px;
+  height: 38px;
+  flex: none;
+}
+.folder-games label > span:nth-last-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.folder-games label > span:last-child {
+  width: 29%;
+  text-align: right;
+}
+.folder-import footer {
+  border-top: 1px solid var(--line);
+  justify-content: flex-end;
+}
+.folder-import footer small {
+  white-space: normal;
+  flex: 1;
+  margin: 0;
+}
+.folder-import footer button {
+  min-width: 94px;
+}
+.folder-import button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}

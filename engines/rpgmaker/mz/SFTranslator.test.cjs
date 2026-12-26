@@ -33,6 +33,7 @@ function makeGame({ gameId = "test-game", source = "en", target = "pb", flowMode
     }
     const context = {
         Game_Message, Game_Map, Window_Base, Window_Message,
+        Window_Help: class { setText(text) { this._text = text; } },
         DataManager: { onLoad() {} },
         SceneManager: { _scene: { _windowLayer: { children: [] } } },
         PluginManager: { parameters: () => ({ gameId, source, target, flowMode, port: String(port) }) },
@@ -212,4 +213,20 @@ test("MZ translates database menu terms in memory and refreshes visible windows"
     assert.equal(terms.commands[0], "New Game-PB");
     assert.equal(terms.basic[0], "Level-PB");
     assert.ok(refreshed > 0);
+});
+
+test("help windows share pending work and discard outdated translations", async () => {
+    const replies = [];
+    const { context } = makeGame({ fetchImpl: () => new Promise(resolve => replies.push(resolve)) });
+    const a = new context.Window_Help(), b = new context.Window_Help();
+    a.setText("Potion");
+    b.setText("Potion");
+    a.setText("Shield");
+    assert.equal(replies.length, 2);
+    replies[1](response("Escudo"));
+    await new Promise(setImmediate);
+    replies[0](response("Poção"));
+    await new Promise(setImmediate);
+    assert.equal(a._text, "Escudo");
+    assert.equal(b._text, "Poção");
 });

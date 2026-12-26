@@ -26,7 +26,10 @@ export interface Game {
 export interface AppSettings {
   enableExperimentalChainedFlow: boolean;
   enableTrayMode: boolean;
-  theme: "amber" | "ocean" | "violet" | "contrast" | "crimson" | "forest";
+  autoScanFolder?: string | null;
+  autoScanEnabled?: boolean;
+  autoScanSeconds?: number;
+  theme: keyof typeof import("./theme/palettes.json");
   appearance: ThemePreferences;
 }
 
@@ -69,5 +72,5 @@ export interface TranslationModel {
   usedBy: number;
 }
 
-export type DownloadTask = {id:string; modelId:string; name:string; status:"baixando"|"concluído"|"erro"; detail:string; progress:number};
-export type SessionLine = {kind:string; text:string};
+export type DownloadTask = {id:string; modelId:string; name:string; status:"baixando"|"concluído"|"erro"|"cancelado"; cancelling?:boolean; detail:string; progress:number};
+export type SessionLine = {time?:string;kind:string; text:string};

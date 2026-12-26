@@ -1,0 +1,98 @@
+/* One content gutter across the workspace, including the console tab rail. */
+.shell .workspace main{--gutter:clamp(14px,1.5vw,24px);--space:10px;min-width:0}
+html:not([data-interface-style=classic98]) .workspace main>.page{padding:12px var(--gutter) 8px}
+.shell main .page :is(.page-heading,.translator-metrics-header){
+ display:flex;align-items:center;gap:12px;min-height:42px;margin:0 0 12px;flex:none
+}
+.shell main .page :is(.page-heading,.translator-metrics-header) h1{margin:0;font-size:21px;letter-spacing:-.035em;line-height:1.2}
+.shell main .page :is(.page-heading,.translator-metrics-header) p{margin:3px 0 0;font-size:12px;color:var(--text-2);line-height:1.4}
+.shell main .page-heading>.eyebrow,.shell main .page-heading>div>.eyebrow{display:none}
+.shell .page-heading>button,.shell .translator-metrics-header button{height:36px;min-height:36px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 13px;border-radius:9px;font-size:12px}
+.shell main .context-bar{padding-inline:var(--gutter);min-height:28px;height:28px;flex:0 0 28px}
+html:not([data-interface-style=classic98]) main .library-page .library-header{padding:0;min-height:38px;margin:0 0 9px;gap:8px;flex:none}
+html:not([data-interface-style=classic98]) main .library-header :is(.search,.library-dropdown-trigger,.library-sort,.layout-switch,.add-game-button){height:38px;min-height:0;border-radius:9px}
+html:not([data-interface-style=classic98]) main .library-header .library-sort .library-dropdown-trigger{height:34px}
+.shell .library-page .virtual-download-list{min-height:0}
+.shell .library-page .view-list .game-card{grid-template-columns:48px minmax(0,1fr) auto auto;min-height:80px;padding:10px 14px;gap:12px}
+.shell .library-page .view-list .game-cover{width:48px;height:48px}
+.shell .library-page .game-info{gap:4px}
+.shell .library-page .game-title p{margin:2px 0 0}
+.shell .library-page .view-grid .game-card{min-height:142px;padding:12px;gap:8px 12px}
+.shell .library-page .game-last-launch{font-variant-numeric:tabular-nums}
+.shell .library-page .row-actions{gap:4px}
+.shell .library-page .row-actions button{flex:none}
+.shell .cache-page{display:flex;flex-direction:column;overflow:hidden}
+.cache-page>header input,.terminal .terminal-head input{font:inherit;font-size:12px;color:var(--text);padding:0 11px;border:1px solid var(--line);border-radius:8px;background:var(--surface);height:34px;width:clamp(150px,22vw,320px)}
+.shell .cache-page>div{display:flex;flex-direction:column;gap:8px;overflow-y:auto}
+.shell .cache-page article{margin:0;padding:10px 14px;flex:none}
+.shell .cache-page article small{margin-top:2px}
+.shell main .models-page{overflow-y:auto}
+.shell .diagnostic-grid{gap:10px;align-items:stretch}
+.shell .diagnostic-grid article{padding:14px;min-width:0}
+.shell .diagnostic-grid article>button{margin-top:auto;align-self:start;min-height:32px}
+.shell .diagnostic-grid .development-explanation{margin:6px 0;line-height:1.4}
+.shell .downloads-list article{min-height:64px;padding:10px 14px}
+.shell .downloads-page .empty-card{margin:0;min-height:175px;padding:25px;border:1px dashed var(--line);background:var(--family-card)}
+.shell .settings-page .settings-tabs{gap:4px;margin-bottom:0;min-height:44px;padding:3px}
+.shell .settings-page .settings-content{padding-right:3px}
+.shell .translator-metrics-page{gap:10px}
+.shell .translator-metrics-page .translator-metrics-header{margin-bottom:0}
+.shell .translator-metrics-layout{gap:10px;grid-template-columns:minmax(220px,30%) minmax(0,1fr)}
+.shell .translator-metric-card,.shell .translator-metrics-chart{padding:14px;min-height:0;background:var(--family-card,var(--surface))}
+.shell main .console-tabs{flex:none;display:flex;align-items:center;gap:14px;margin:12px var(--gutter) 0;padding:5px 8px 5px 13px;border-radius:12px;background:var(--family-card,var(--surface));border:1px solid var(--line);overflow:hidden}
+.console-tabs strong,.session-rail,.session-tab,.start-session,.session-engine{display:flex;align-items:center;gap:7px;white-space:nowrap}
+.console-tabs strong{font-size:14px;padding-right:14px;border-right:1px solid var(--line);height:26px}
+.console-tabs strong svg{color:var(--ember)}
+.session-rail{min-width:0;flex:1;overflow-x:auto;scrollbar-width:thin;padding:1px}
+.session-tab{position:relative;flex:none;gap:0}
+.shell .session-tab button{height:33px;min-height:0;background:var(--surface-2);border-radius:8px}
+.shell .session-tab:has(.dismiss-session)>button:first-child{padding-right:31px}
+.shell .session-tab .dismiss-session{position:absolute;right:4px;background:transparent;width:24px;height:24px;padding:5px}
+.shell .session-tab .dismiss-session:hover{background:var(--line)}
+.shell .session-tab button[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--ember);background:var(--ember-soft);color:var(--text)}
+.start-session{position:relative;justify-content:center;height:33px;padding:0 13px;flex:none;font-size:12px;font-weight:600;border:1px dashed color-mix(in srgb,var(--text-2) 52%,transparent);border-radius:8px;color:var(--text-2)}
+.start-session:is(:hover,:focus-within){color:var(--ember);border-color:var(--ember);background:var(--ember-soft)}
+.start-session:disabled{opacity:.65}
+
+.shell main>.session-page{padding:10px var(--gutter) 8px;overflow:hidden}
+.shell main .session-page .terminal{border:1px solid var(--line);border-radius:12px}
+.shell main .session-page .terminal .terminal-head{flex:0 0 48px;gap:14px;padding:0 12px}
+.session-engine{overflow:hidden;text-overflow:ellipsis}
+.shell .session-engine i{flex:none}
+.shell .terminal .terminal-head input{margin-left:auto;width:clamp(155px,25vw,360px);height:31px;background:var(--bg)}
+.shell .terminal-head .session-stop{display:flex;gap:7px;align-items:center;white-space:nowrap;flex:none;width:auto;height:32px;border-radius:8px;padding:0 11px}
+.shell .session-page .terminal footer{flex-basis:36px;padding:0 12px;color:var(--text-2)}
+.shell .session-page .terminal footer button{min-height:26px;height:26px;border:none;background:transparent;padding:0 4px}
+.shell .terminal-output{padding:8px}
+.shell .terminal-output p{padding:3px 8px}
+.shell .terminal-output time{min-width:56px}
+@media(max-height:680px){
+ .shell .workspace main{--gutter:14px}
+ .shell main .page :is(.page-heading,.translator-metrics-header){margin-bottom:9px}
+ .shell .diagnostic-grid article{padding:10px 12px}
+ .shell main .console-tabs{margin-top:8px}
+}
+@media(max-width:850px){
+ .shell .translator-metrics-layout{grid-template-columns:1fr}
+ .shell .console-tabs strong{font-size:0;padding-right:4px}
+ .shell .terminal-head .session-engine{max-width:110px}
+}
+html:not([data-interface-style=classic98]) main .library-header .layout-switch{width:38px}
+html:not([data-interface-style=classic98]) main .library-header .search{min-width:90px}
+html:not([data-interface-style=classic98]) main .library-header .add-game-button{background:var(--ember);color:var(--bg);padding-inline:14px}
+.shell .diagnostic-grid .diag-head{min-height:40px;margin-bottom:6px}
+.shell .diagnostic-grid .check{padding:6px 0}
+.shell .diagnostic-grid .development-explanation{color:var(--text-2);font-size:12px}
+.shell .diagnostic-grid article>button{margin-top:6px}
+.recent-sessions{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;margin:16px 8px}
+.recent-sessions button{display:flex;align-items:center;gap:10px;padding:12px;background:var(--surface);border-radius:9px;color:var(--text);text-align:left;min-width:0}
+.recent-sessions button:hover{background:var(--ember-soft)}
+.recent-sessions img{width:36px;height:36px;object-fit:contain}
+.recent-sessions span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.recent-sessions small{display:block;color:var(--text-2);margin-top:4px}
+@media(max-height:680px){
+ html:not([data-interface-style=classic98]) .workspace main>.library-page{padding-block:8px 4px}
+ .shell .library-page .view-list .game-card{padding-block:6px;min-height:72px}
+ .shell .library-page .view-list .game-info{gap:2px}
+ .shell .library-page .view-list .game-title p{margin:0}
+}

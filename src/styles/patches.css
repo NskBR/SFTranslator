@@ -1,0 +1,172 @@
+html .preferences .settings-content:has(> .settings-update-panel) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 9px 0 0;
+  scrollbar-gutter: auto;
+}
+html .preferences .settings-content > .settings-update-panel {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--panel) 80%, transparent);
+}
+.patch-layout {
+  display: grid;
+  grid-template-columns: clamp(170px, 17vw, 206px) minmax(0, 1fr);
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  color: var(--text);
+}
+.patch-rail {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: color-mix(in srgb, var(--surface) 73%, transparent);
+  padding: 12px 6px 10px 12px;
+  gap: 10px;
+}
+.patch-rail nav {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  padding-right: 6px;
+}
+.patch-rail nav button {
+  width: 100%;
+  min-height: 41px;
+  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 8px;
+  font-weight: 650;
+  font-size: 14px;
+  color: var(--text-2);
+  padding: 0 12px;
+}
+.patch-rail nav button:hover,
+.patch-rail nav button[aria-pressed="true"] {
+  background: var(--ember-soft);
+  color: var(--text);
+}
+.patch-rail nav button[aria-pressed="true"] {
+  box-shadow: inset 3px 0 var(--ember);
+}
+.patch-rail small {
+  font-size: 11px;
+}
+.patch-actions {
+  display: grid;
+  gap: 9px;
+  margin-right: 6px;
+  color: var(--text-2);
+}
+.patch-actions button.secondary {
+  width: 100%;
+  justify-content: center;
+  color: var(--ember);
+  background: var(--ember-soft);
+  border: 0;
+  font-size: 13px;
+  min-height: 36px;
+}
+.patch-pref {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.patch-pref input {
+  accent-color: var(--ember);
+  flex: none;
+}
+.patch-reader {
+  overflow: auto;
+  min-height: 0;
+  padding: 18px 20px;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+.patch-groups details {
+  --tint: var(--ember);
+  margin-bottom: 16px;
+}
+.patch-groups details:nth-child(3n + 2) {
+  --tint: var(--ready);
+}
+.patch-groups details:nth-child(3n) {
+  --tint: var(--status-warning);
+}
+.patch-groups summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  list-style: none;
+  padding: 12px 15px;
+  border-radius: 10px;
+  font-size: 16px;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--tint) 14%, transparent);
+  cursor: pointer;
+  color: var(--text);
+}
+.patch-groups summary:hover {
+  background: color-mix(in srgb, var(--tint) 21%, transparent);
+}
+.patch-groups summary > span:first-of-type {
+  font-size: 12px;
+  min-width: 22px;
+  line-height: 22px;
+  text-align: center;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--tint) 22%, transparent);
+}
+.patch-groups summary svg {
+  margin-left: auto;
+}
+.patch-groups details:not([open]) summary svg {
+  transform: rotate(-90deg);
+}
+.patch-groups ul {
+  list-style: disc;
+  margin: 12px 0 22px;
+  padding-left: 25px;
+}
+.patch-groups li {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.58;
+  padding-left: 5px;
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.patch-groups li::marker {
+  color: var(--tint);
+}
+.patch-groups code {
+  font-size: 0.9em;
+  background: var(--surface);
+  border-radius: 4px;
+  padding: 2px 4px;
+}
+.release-notes-modal .patch-groups summary {
+  font-size: 14px;
+}
+.release-notes-modal .patch-groups li {
+  font-size: 13px;
+}
+.preferences .appearance-settings > .settings-panel {
+  grid-column: 1/-1;
+}

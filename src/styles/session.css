@@ -38,3 +38,9 @@
 .session-fix > div { flex:1 1 260px; }
 .session-fix button { min-height:34px; display:inline-flex; align-items:center; gap:7px; }
 .session-diagnosis:has(.session-fix) { background:var(--surface); color:var(--text); max-height:45%; overflow:auto; }
+
+.diagnosis-heading { display:flex; align-items:center; gap:12px; }
+.diagnosis-heading strong { flex:1; min-width:0; }
+.diagnosis-heading button { display:grid; place-items:center; flex:none; width:28px; height:28px; margin:-5px -7px -5px 0; color:inherit; border-radius:7px; }
+.diagnosis-heading button:hover { background:color-mix(in srgb,currentColor 12%,transparent); }
+.diagnosis-heading button:focus-visible { outline:2px solid var(--ember); }

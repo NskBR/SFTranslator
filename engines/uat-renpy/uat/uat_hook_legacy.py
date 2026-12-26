@@ -447,13 +447,26 @@ def _translate_local(texts):
         finally:
             resp.close()
         raw = result.get("translatedText", "") if isinstance(result, dict) else [item.get("translatedText", "") if isinstance(item, dict) else item for item in result]
-        out = [str(item) for item in raw] if isinstance(raw, list) else [str(raw)]
-        return out + list(values[len(out):])
+        out = raw if isinstance(raw, list) else [raw]
+        string_type = type(u"")
+        if len(out) != len(values) or any(not isinstance(v, (str, string_type)) or not v.strip() for v in out):
+            raise ValueError("Invalid local translation batch")
+        return out
+
+    def finish(results):
+        fixed = []
+        for original, result in zip(texts, results):
+            end = original.rstrip()[-1:]
+            if end in (u"？", u"?", u"！", u"!") and result.rstrip()[-1:] not in u"?!？！…":
+                result = result.rstrip().rstrip(u".。") + ("?" if end in (u"？", "?") else "!")
+            fixed.append(result)
+        return fixed
+
     if CONFIG.get("flow_mode") == "chain":
         middle = CONFIG.get("intermediate_language") or "en"
         first = request_pair(texts, sl, middle)
-        return request_pair(first, middle, dl)
-    return request_pair(texts, sl, dl)
+        return finish(request_pair(first, middle, dl))
+    return finish(request_pair(texts, sl, dl))
 
 
 # --- Provider registry com fallback ---
@@ -1004,7 +1017,7 @@ def install_hook():
         Text = text_mod.Text
         if Text:
             _orig_set_text = Text.set_text
-            def _patched_set_text(self, text, scope=None, substitute=False, update=True):
+            def _patched_set_text(self, text, scope=None, substitute=False, update=True, **kwargs):
                 orig_text = text
                 if isinstance(text, _str_type) and len(text) > 3:
                     # Se ja eh traducao nossa (no cache como valor), nao re-enfileira
@@ -1023,11 +1036,11 @@ def install_hook():
                         if cached == orig_text:
                             _remember_ui_widget(orig_text, self)
                 try:
-                    return _orig_set_text(self, text, scope=scope, substitute=substitute, update=update)
+                    return _orig_set_text(self, text, scope=scope, substitute=substitute, update=update, **kwargs)
                 except Exception as e:
                     log_once("SETTEXT_FAIL", "set_text falhou (texto original): {}".format(e))
                     try:
-                        return _orig_set_text(self, orig_text, scope=scope, substitute=False, update=update)
+                        return _orig_set_text(self, orig_text, scope=scope, substitute=False, update=update, **kwargs)
                     except Exception:
                         return None
             Text.set_text = _patched_set_text

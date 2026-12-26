@@ -92,10 +92,11 @@ export function useUpdater() {
 export type Updater = ReturnType<typeof useUpdater>;
 
 export function UpdateSettingsRow({ updater }: { updater: Updater }) {
-  return <><div className="update-settings-row">
-    <div><h3>Atualizações do aplicativo</h3><p>Versão {updater.version} · {updater.info?.available ? `Nova versão ${updater.info.latest_version} disponível` : updater.info ? "Você está na versão mais recente" : "Verifique se há uma nova versão"}</p></div>
+  return <ReleaseNotesSettings version={updater.version}
+    status={updater.info?.available ? `Versão ${updater.info.latest_version} disponível` : updater.info ? "Você está na versão mais recente" : ""}
+    action={
     <button type="button" className="secondary" disabled={updater.checking} onClick={() => void updater.check(true)}><RefreshCw size={14} className={updater.checking ? "spin" : undefined}/>{updater.checking ? "Verificando…" : "Verificar agora"}</button>
-  </div><ReleaseNotesSettings version={updater.version}/></>;
+  }/>;
 }
 
 export function UpdateModal({ updater, gameRunning }: { updater: Updater; gameRunning: boolean }) {

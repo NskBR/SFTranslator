@@ -1,0 +1,627 @@
+html body dialog.visual-editor[open].studio-dialog {
+  width: min(530px, calc(100vw - 24px));
+  border-radius: 18px;
+}
+.visual-editor.studio-dialog[open] {
+  & > header {
+    padding: 18px 22px 12px;
+    align-items: flex-start;
+  }
+  & > header h2 {
+    font-size: 25px;
+    line-height: 1.2;
+    letter-spacing: -0.025em;
+  }
+  & > header p {
+    display: block;
+    margin: 6px 0 0;
+    font-size: 13px;
+    max-width: 360px;
+  }
+  & .visual-editor-body {
+    padding: 18px 20px;
+    gap: 14px;
+  }
+  & .studio-tabs {
+    margin: 0 20px;
+    flex: none;
+    background: color-mix(in srgb, var(--surface) 65%, transparent);
+    border: 1px solid var(--line);
+    gap: 2px;
+  }
+  & .studio-tabs button,
+  & .motion-strength button {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-2);
+    min-height: 38px;
+    padding: 4px;
+    font-size: 13px;
+    font-weight: 650;
+  }
+  & :is(.studio-tabs, .motion-strength) button:hover:enabled {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+  & :is(.studio-tabs, .motion-strength) button[aria-pressed="true"] {
+    background: var(--ember-soft);
+    border-color: var(--ember);
+    color: var(--text);
+  }
+  & .motion-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 13px;
+    margin-inline: 5px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--surface) 70%, transparent);
+    border: 1px solid var(--line);
+  }
+  & .motion-symbol {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    color: var(--ember);
+    background: var(--ember-soft);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+  & .motion-copy {
+    flex: 1;
+    font-size: 13px;
+    line-height: 1.3;
+  }
+  & .motion-copy small {
+    display: block;
+    color: var(--text-2);
+    font-size: 11.5px;
+    margin-top: 2px;
+  }
+  & .motion-strength {
+    display: flex;
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--bg) 60%, transparent);
+  }
+  & .motion-strength button {
+    min-height: 32px;
+    min-width: 51px;
+    font-size: 12px;
+    border-radius: 6px;
+  }
+  & .motion-strength button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  & button.switch {
+    flex: none;
+    width: 48px;
+    height: 26px;
+    padding: 3px;
+    background: var(--surface-2);
+    border: 0;
+    border-radius: 20px;
+    position: relative;
+  }
+  & button.switch.on {
+    background: var(--accent-fill, var(--ember));
+  }
+  & button.switch i {
+    width: 20px;
+    height: 20px;
+    background: var(--text);
+    box-shadow: 0 1px 3px #0004;
+  }
+  & button.switch.on i {
+    transform: translateX(22px);
+  }
+  & > footer {
+    padding: 16px 26px;
+    border: 0;
+    background: transparent;
+  }
+  & > footer small {
+    max-width: 118px;
+    line-height: 1.45;
+  }
+  & > footer button {
+    height: 40px;
+    padding: 0 16px;
+    border-radius: 9px;
+    color: var(--text);
+    font-weight: 650;
+  }
+  & button:focus-visible {
+    outline: 2px solid var(--ember);
+    outline-offset: 2px;
+  }
+  @container (max-width:425px) {
+    & .motion-row {
+      flex-wrap: wrap;
+    }
+    & .motion-strength {
+      order: 1;
+      width: 100%;
+    }
+    & .motion-strength button {
+      flex: 1;
+    }
+  }
+}
+
+.visual-editor.studio-dialog[open] {
+  & .layout-toggle-row {
+    gap: 10px;
+    padding: 10px 13px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  & .layout-toggle-row > span {
+    flex: 1;
+    gap: 2px;
+  }
+  & .layout-toggle-row strong {
+    font-size: 13px;
+  }
+  & .layout-toggle-row small {
+    font-size: 11.5px;
+  }
+  & .visual-choices > button,
+  & .logo-choices button {
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    background: color-mix(in srgb, var(--surface) 70%, transparent);
+    color: var(--text-2);
+  }
+  & :is(.visual-choices, .logo-choices) button:hover {
+    color: var(--text);
+    border-color: var(--ember);
+  }
+  & :is(.visual-choices, .logo-choices) button[aria-pressed="true"] {
+    color: var(--text);
+    background: var(--ember-soft);
+    border-color: var(--ember);
+  }
+  & .visual-choices > button {
+    padding: 9px 6px;
+    gap: 7px;
+  }
+  & .visual-layout-sample {
+    border-radius: 6px;
+    height: 39px;
+  }
+  & .visual-layout-sample :is(i, b) {
+    border-radius: 3px;
+  }
+  & .visual-shape-sample {
+    background: color-mix(in srgb, var(--ember) 25%, var(--surface-2));
+  }
+  & .visual-shape-sample.theme {
+    border-radius: var(--theme-card-radius);
+    border: 1px dashed var(--ember);
+  }
+  & .icon-style-samples {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 9px 0;
+    color: var(--ember);
+  }
+  & .visual-choices:has(.icon-style-samples) button {
+    flex: 1;
+  }
+  & .visual-choices:has(.visual-outline-sample) button {
+    flex: 1;
+  }
+  & .visual-choices:has(.window-controls-sample) button {
+    flex-basis: calc((100% - 24px) / 4);
+  }
+  & .visual-editor-body > label {
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--surface);
+    font-size: 13px;
+  }
+  & .visual-editor-body > label:has(input[type="color"]) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  & .logo-editor .layout-toggle-row {
+    margin: 8px 0;
+  }
+  & .logo-editor .layout-toggle-row small {
+    display: block;
+  }
+  & .logo-editor .logo-choices button {
+    line-height: 1.25;
+  }
+  & .logo-editor .logo-other button {
+    border-radius: 8px;
+  }
+  @container (max-width:425px) {
+    & .visual-choices:has(.window-controls-sample) button {
+      flex-basis: calc((100% - 16px) / 3);
+    }
+  }
+}
+@media (max-height: 720px) {
+  .visual-editor.studio-dialog[open]:not([data-panel="motion"]) {
+    & > header {
+      padding: 13px 20px 10px;
+    }
+    & > header h2 {
+      font-size: 23px;
+    }
+    & > header p {
+      margin-top: 3px;
+    }
+    & > footer {
+      padding: 10px 20px;
+    }
+    & .visual-editor-body {
+      padding: 12px 20px;
+      gap: 10px;
+    }
+    & .layout-toggle-row {
+      padding: 7px 10px;
+    }
+    & .visual-choices > button {
+      padding: 7px 5px;
+      gap: 5px;
+    }
+    & legend {
+      margin-bottom: 7px;
+    }
+  }
+}
+
+.visual-editor.studio-dialog[open] .visual-profile-save {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  & button {
+    white-space: nowrap;
+  }
+}
+@media (max-height: 720px) {
+  .studio-dialog[open][data-panel="controls"] .logo-editor {
+    & .logo-stage {
+      grid-template-rows: minmax(96px, auto);
+    }
+    & .logo-stage .logo-art {
+      min-height: 96px;
+      padding: 2px;
+    }
+    & .logo-stage .logo-art :is(img, svg) {
+      max-width: 90px;
+    }
+    & .logo-choices button:nth-child(-n + 3) {
+      flex-direction: row;
+      gap: 6px;
+    }
+    & .layout-toggle-row small {
+      display: none;
+    }
+    & .logo-reset {
+      padding: 5px 8px;
+    }
+  }
+  .visual-editor.studio-dialog[open][data-panel="border"] .visual-editor-body {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    & > * {
+      grid-column: 1/-1;
+    }
+    & > label {
+      grid-column: auto;
+      padding: 7px 10px;
+      gap: 3px;
+    }
+    & > label:has(output) {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    & > label input[type="range"] {
+      width: 100%;
+      min-width: 0;
+    }
+    & .visual-outline-sample {
+      height: 27px;
+    }
+    & .visual-choices button {
+      min-height: 30px;
+    }
+    & > fieldset:has(.visual-choices):not(:first-child) {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      & legend {
+        float: left;
+        margin: 0 auto 0 0;
+      }
+      & .visual-choices {
+        flex: 1;
+        flex-wrap: nowrap;
+        gap: 4px;
+      }
+    }
+    & .layout-toggle-row {
+      padding: 5px 10px;
+    }
+    & .visual-color-row {
+      grid-row: 2;
+    }
+    &:has(.visual-color-row) {
+      row-gap: 7px;
+      & > fieldset:has(.visual-profile-save) {
+        & legend {
+          float: left;
+          line-height: 36px;
+          margin: 0 12px 0 0;
+        }
+        & .visual-profile-save {
+          margin: 0;
+        }
+      }
+    }
+  }
+}
+
+.visual-editor.studio-dialog[open] {
+  & .studio-block,
+  & .studio-slider,
+  & .font-preview {
+    border: 1px solid var(--line);
+    background: color-mix(in srgb, var(--surface) 70%, transparent);
+    border-radius: 12px;
+    padding: 12px;
+    font-size: 13px;
+  }
+  & .studio-block {
+    display: grid;
+    gap: 8px;
+  }
+  & .font-preview {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-family: var(--theme-font);
+  }
+  & .font-preview b {
+    display: grid;
+    place-items: center;
+    width: 62px;
+    height: 62px;
+    font-size: 30px;
+    border-radius: 10px;
+    color: var(--ember);
+    background: var(--ember-soft);
+  }
+  & .font-preview strong {
+    display: block;
+    font-size: 18px;
+    margin-bottom: 4px;
+  }
+  & .font-preview span {
+    color: var(--text-2);
+  }
+  & .studio-sliders,
+  & .studio-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  & .studio-slider {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px;
+    align-content: start;
+    font-weight: 600;
+  }
+  & .studio-slider output {
+    font-variant-numeric: tabular-nums;
+    color: var(--text-2);
+  }
+  & .studio-slider :is(input, .rgb-speed-scale) {
+    grid-column: 1/-1;
+    min-width: 0;
+    width: 100%;
+    margin: 0;
+  }
+  & .studio-action {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    border-radius: 9px;
+    font-size: 13px;
+    font-weight: 600;
+    min-height: 36px;
+  }
+  & .studio-action svg {
+    color: var(--ember);
+  }
+  &
+    :is(
+      .studio-action,
+      .visual-profile-save button,
+      .rgb-profile-save button
+    ):hover:enabled {
+    background: var(--ember-soft);
+    border-color: var(--ember);
+  }
+  & .rgb-profile-save input {
+    width: auto;
+    min-width: 0;
+  }
+  & :is(.visual-profile-save, .rgb-profile-save) button {
+    white-space: nowrap;
+  }
+  & .rgb-profile-list:empty {
+    display: none;
+  }
+  & .rgb-profile-list + p {
+    margin: 6px 0 0;
+    font-size: 11px;
+    color: var(--text-2);
+  }
+  & .rgb-color-strip input[type="color"] {
+    width: 27px;
+    height: 29px;
+  }
+  & .rgb-icon-button {
+    padding: 4px;
+  }
+  & .rgb-preview-content button {
+    padding: 5px 10px;
+    border: 0;
+    background: var(--preview-accent);
+    opacity: 1;
+  }
+  & .rgb-color-tools button {
+    padding: 4px 7px;
+    font-size: 11px;
+  }
+  & .visual-profile button:first-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+.visual-editor.studio-dialog[data-panel="background"] {
+  & legend small {
+    float: right;
+    color: var(--text-2);
+  }
+  & legend {
+    width: 100%;
+  }
+  & .visual-choices button {
+    flex: 1;
+    min-height: 35px;
+  }
+  & .visual-editor-body > fieldset:has(.visual-choices) {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  & fieldset:has(.visual-choices) legend {
+    float: left;
+    width: auto;
+    margin: 0;
+  }
+  & .visual-choices {
+    flex: 1;
+  }
+  & .theme-live-scene {
+    min-height: 0;
+  }
+  & .scene-workspace {
+    min-height: 0;
+  }
+  & .scene-content {
+    gap: 5px;
+    padding: 10px 14px;
+  }
+  & .scene-workspace > nav {
+    padding: 10px;
+    gap: 10px;
+  }
+  & .scene-card {
+    padding: 7px 10px;
+  }
+}
+@media (max-height: 720px) {
+  .visual-editor.studio-dialog[open]:is(
+      [data-panel="background"],
+      .rgb-dialog
+    ) {
+    & .visual-editor-body {
+      gap: 8px;
+      padding-block: 6px;
+    }
+    & .studio-slider {
+      padding: 7px 10px;
+      gap: 3px;
+    }
+    & .scene-actions,
+    & .scene-content > span {
+      display: none;
+    }
+    & .scene-content {
+      padding: 6px 12px;
+    }
+    & .scene-titlebar {
+      height: 22px;
+    }
+    & .scene-card {
+      padding: 5px 9px;
+    }
+    & .scene-card i {
+      display: none;
+    }
+    & .rgb-live-preview {
+      padding: 7px 12px;
+      min-height: 0;
+    }
+    & .rgb-preview-window {
+      padding: 5px 10px;
+    }
+    & .rgb-preview-content {
+      margin: 4px 0;
+    }
+    & .rgb-speed-scale {
+      display: none;
+    }
+    & .rgb-color-tools {
+      margin-top: 5px;
+    }
+    & fieldset:has(:is(.rgb-profile-save, .visual-profile-save)) legend {
+      float: left;
+      margin: 0 12px 0 0;
+      line-height: 36px;
+      width: auto;
+    }
+    & .rgb-profile-list {
+      clear: both;
+    }
+  }
+}
+
+html[data-interface-style="classic98"] .studio-dialog > header .editor-heading-icon {
+  color: white;
+  background: transparent;
+}
+
+
+/* Use surface contrast for the studio. Preserve swatches, outline samples
+   and keyboard focus, which communicate the user's actual selection. */
+html:not([data-interface-style="classic98"]) dialog.visual-editor.studio-dialog[open] {
+  border-color: transparent;
+  & :is(.studio-tabs, .motion-row, .motion-symbol, .motion-strength,
+        .layout-toggle-row, .logo-art, .studio-block, .studio-slider,
+        .logo-layers i, button:not(.logo-swatches button)) {
+    border-color: transparent;
+  }
+  & :is(.studio-tabs, .motion-strength, .logo-art) {
+    background: color-mix(in srgb, var(--bg) 68%, transparent);
+  }
+  & :is(.studio-tabs, .motion-strength, .visual-choices, .logo-choices,
+        .logo-source, .logo-other, .logo-layers, footer) button:enabled:hover:not([aria-pressed="true"]):not(.primary) {
+    background: color-mix(in srgb, var(--text) 10%, var(--surface));
+  }
+  & :is(.studio-tabs, .motion-strength, .visual-choices, .logo-choices,
+        .logo-source, .logo-other, .logo-layers) button[aria-pressed="true"],
+  & footer button.primary {
+    background: color-mix(in srgb, var(--ember) 29%, var(--surface));
+    color: var(--text);
+  }
+  & footer button.primary:enabled:hover {
+    background: color-mix(in srgb, var(--ember) 40%, var(--surface));
+  }
+}

@@ -13,6 +13,8 @@ export interface EnginePresentation {
 
 const presentations: EnginePresentation[] = [renpyPresentation, unityPresentation, rpgMakerPresentation, unrealPresentation];
 
+export const engineNames = presentations.map(engine => engine.name);
+
 export function isTestOnlyGame(game: Pick<Game, "engine" | "runtime" | "executablePath">): boolean {
   return game.engine === "Unreal" && game.runtime !== "UMG Win64";
 }

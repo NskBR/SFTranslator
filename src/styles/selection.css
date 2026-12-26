@@ -1,0 +1,206 @@
+/* Keep the browser's form semantics, keyboard handling and high-contrast fallback. */
+@media (forced-colors: none) {
+  html:not([data-interface-style="classic98"])
+    input:is([type="checkbox"], [type="radio"]) {
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    vertical-align: middle;
+    box-sizing: border-box;
+    width: 18px;
+    height: 18px;
+    flex: none;
+    margin: 0;
+    padding: 0;
+    cursor: pointer;
+    background: color-mix(in srgb, var(--bg) 60%, transparent);
+    border: 1px solid color-mix(in srgb, var(--text-2) 55%, transparent);
+    border-radius: 5px;
+    color: var(--ember);
+  }
+  html:not([data-interface-style="classic98"]) input[type="radio"] {
+    border-radius: 50%;
+  }
+  html:not([data-interface-style="classic98"])
+    input:is([type="checkbox"], [type="radio"]):is(:checked, :indeterminate) {
+    background: color-mix(in srgb, var(--ember) 16%, var(--panel));
+    border-color: var(--ember);
+  }
+  html:not([data-interface-style="classic98"])
+    input:is([type="checkbox"], [type="radio"])::before {
+    content: "";
+    width: 13px;
+    height: 13px;
+    background: currentColor;
+    transform: scale(0);
+    clip-path: polygon(2% 52%, 16% 38%, 39% 61%, 84% 12%, 99% 26%, 40% 89%);
+  }
+  html:not([data-interface-style="classic98"]) input[type="radio"]::before {
+    clip-path: circle(36%);
+  }
+  html:not([data-interface-style="classic98"])
+    input[type="checkbox"]:indeterminate::before {
+    clip-path: inset(40% 9% round 2px);
+  }
+  html:not([data-interface-style="classic98"])
+    input:is([type="checkbox"], [type="radio"]):is(
+      :checked,
+      :indeterminate
+    )::before {
+    transform: scale(1);
+  }
+  html:not([data-interface-style="classic98"])
+    label:hover
+    input:is([type="checkbox"], [type="radio"]):enabled {
+    border-color: var(--ember);
+    box-shadow: 0 0 0 3px var(--ember-soft);
+  }
+
+  html:not([data-interface-style="classic98"]) input[type="range"] {
+    appearance: none;
+    width: 100%;
+    min-width: 0;
+    height: 22px;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    accent-color: var(--ember);
+  }
+  input[type="range"] {
+    accent-color: var(--ember);
+  }
+  html:not([data-interface-style="classic98"])
+    input[type="range"]::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 8px;
+    background: linear-gradient(
+      to right,
+      var(--ember) var(--range-fill),
+      color-mix(in srgb, var(--text-2) 25%, transparent) var(--range-fill)
+    );
+  }
+  html:not([data-interface-style="classic98"])
+    input[type="range"]::-webkit-slider-thumb {
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    margin-top: -5px;
+    background: var(--ember);
+    border: 2px solid var(--panel);
+    border-radius: 50%;
+    box-shadow:
+      0 0 0 1px var(--ember),
+      0 1px 4px #0004;
+  }
+  html:not([data-interface-style="classic98"])
+    input[type="range"]:hover::-webkit-slider-thumb {
+    box-shadow: 0 0 0 4px var(--ember-soft);
+  }
+  html:not([data-interface-style="classic98"])
+    input[type="color"]::-webkit-color-swatch-wrapper {
+    padding: 2px;
+  }
+  html:not([data-interface-style="classic98"])
+    input[type="color"]::-webkit-color-swatch {
+    border: 1px solid var(--line);
+    border-radius: 6px;
+  }
+}
+
+html:not([data-interface-style="classic98"]) button.switch[role="switch"] {
+  display: inline-flex;
+  position: relative;
+  flex: none;
+  align-items: center;
+  justify-content: flex-start;
+  width: 42px;
+  height: 24px;
+  min-height: 24px;
+  padding: 3px;
+  border-radius: 99px;
+  border: none;
+  background: color-mix(in srgb, var(--text-2) 30%, transparent);
+  cursor: pointer;
+}
+html:not([data-interface-style="classic98"]) button.switch[role="switch"] i {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px #0004;
+  transform: translateX(0);
+  margin: 0;
+}
+html:not([data-interface-style="classic98"])
+  button.switch[aria-checked="true"] {
+  background: var(--ember);
+}
+html:not([data-interface-style="classic98"])
+  button.switch[aria-checked="true"]
+  i {
+  transform: translateX(18px);
+}
+html:not([data-interface-style="classic98"]) button.switch:enabled:hover {
+  box-shadow: 0 0 0 3px var(--ember-soft);
+}
+html[data-interface-style="classic98"] button.switch {
+  position: relative;
+}
+html :is(.visual-check, .patch-pref) {
+  cursor: pointer;
+  min-height: 26px;
+}
+html
+  :is(
+    input[type="checkbox"],
+    input[type="radio"],
+    input[type="range"],
+    button[role="switch"]
+  ):disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+html:not([data-interface-style="classic98"])
+  :is(
+    input[type="checkbox"],
+    input[type="radio"],
+    input[type="range"],
+    button[role="switch"],
+    button[aria-pressed],
+    button[aria-haspopup="listbox"],
+    button[role="option"]
+  ):focus-visible,
+.visual-color-strip label:has(input:focus-visible) {
+  outline: 2px solid var(--ember);
+  outline-offset: 3px;
+}
+html:not([data-interface-style="classic98"])
+  .choice-popup
+  .choice-items
+  button[aria-selected="true"] {
+  background: var(--ember-soft);
+  box-shadow: inset 3px 0 var(--ember);
+  font-weight: 650;
+}
+html:not([data-interface-style="classic98"])
+  :is(.ui-select-trigger, .library-dropdown-trigger)[aria-expanded="true"] {
+  border-color: var(--ember);
+  box-shadow: 0 0 0 2px var(--ember-soft);
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-animations="on"]
+    :is(button.switch, input[type="checkbox"], input[type="radio"]) {
+    transition:
+      background-color 0.16s,
+      border-color 0.16s,
+      box-shadow 0.16s;
+  }
+  html[data-animations="on"]
+    :is(input[type="checkbox"], input[type="radio"])::before,
+  html[data-animations="on"] button.switch i {
+    transition: transform 0.16s ease-out;
+  }
+}

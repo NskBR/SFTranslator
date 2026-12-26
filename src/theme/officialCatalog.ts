@@ -21,7 +21,7 @@ export const officialGroups: OfficialGroup[] = [
   { id: "league-of-legends", name: "League of Legends", palette: palette("#152d33", "#273c40", "#c9a963", "#f2dba1"), variants: variants([["league-of-legends", "Original"]]) },
   { id: "overwatch", name: "Overwatch", palette: palette("#29313d", "#3b4757", "#f3a64d", "#ffdc9c"), variants: variants([["overwatch", "Original"]]) },
   { id: "among-us", name: "Among Us", palette: palette("#232340", "#35335a", "#86adff", "#d7e5ff"), variants: variants([["among-us", "Original"]]) },
-  { id: "gta-6", name: "GTA VI", palette: palette("#32233b", "#49324f", "#fb8cb6", "#ffd0e2"), variants: variants([["gta-6", "Original"]]) },
+  { id: "gta-6", name: "GTA VI", palette: palette("#32233b", "#49324f", "#fb8cb6", "#ffd0e2"), variants: variants([["gta-6", "Original"], ["gta-6--vice-city", "Vice City"], ["gta-6--jason-lucia", "Jason e Lucia"], ["gta-6--vida-no-mar", "Vida no mar"], ["gta-6--negocios", "Negócios"], ["gta-6--leonida", "Leonida"], ["gta-6--sunset", "Pôr do sol"]]) },
   { id: "gta-san-andreas", name: "GTA San Andreas", palette: palette("#273025", "#394532", "#9ccc86", "#dcf1c5"), variants: [
     { id: "gta-san-andreas", name: "Vinewood" },
     { id: "gta-san-andreas--big-smoke", name: "Big Smoke", palette: palette("#26291c", "#3c4229", "#b8c885", "#e5e9bb") },

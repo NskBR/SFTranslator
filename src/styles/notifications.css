@@ -1,0 +1,53 @@
+.titlebar .library-bell {position:relative;overflow:visible}
+.library-bell b {position:absolute;right:-3px;top:-2px;min-width:16px;height:16px;padding:0 4px;border-radius:10px;background:#cc3549;color:white;font:700 10px/16px "Segoe UI",sans-serif;pointer-events:none}
+.library-alerts {position:fixed;z-index:1500;top:44px;right:14px;width:min(418px,94vw);max-height:min(460px,80vh);overflow:auto;border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 92%,var(--bg));backdrop-filter:blur(22px);border-radius:var(--radius);box-shadow:var(--shadow);color:var(--text);font-size:var(--font-body);outline:none}
+.library-alerts :is(header,article){display:flex;align-items:center;gap:12px;padding:13px 16px}
+.library-alerts header{position:sticky;z-index:1;top:0;justify-content:space-between;background:var(--surface)}
+.library-alerts article{border-top:1px solid var(--line)}
+.library-alerts .alert-art{position:relative;flex:none}
+.library-alerts .alert-art .launcher-art{width:42px;height:42px}
+.library-alerts .alert-art i{position:absolute;right:-4px;bottom:-4px;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--panel);color:var(--status-warning);border:1px solid var(--line)}
+.library-alerts article>svg{color:var(--status-warning);flex:none}
+.library-alerts article div{min-width:0;flex:1}
+.library-alerts article :is(strong,small){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.6}
+.library-alerts small,.library-alerts p{color:var(--text-2)}
+.library-alerts p{padding:18px;text-align:center}
+.library-alerts button{display:flex;align-items:center;gap:6px;background:var(--ember-soft);color:var(--ember);font-size:var(--font-small);font-weight:600;border-radius:8px;min-height:32px;padding:0 10px;white-space:nowrap}
+.library-alerts button:hover{box-shadow:inset 0 0 0 1px currentColor}
+.shell .game-card.exe-missing{background:color-mix(in srgb,var(--surface) 44%,#6c717a 56%)!important;filter:grayscale(1)}
+.shell .game-card.exe-missing::before{background:var(--muted)}
+.shell .game-card.exe-missing .game-cover{opacity:.55}
+.shell .game-card.exe-missing :is(.game-title p,.game-last-launch,.game-last-launch span,.row-actions button){color:var(--text)}
+.missing-notice{display:flex;align-items:center;gap:6px;font-size:var(--font-small);font-weight:600;color:var(--text)}
+.shell .game-card.exe-missing .row-actions .locate-exe{background:var(--surface-2);color:var(--text);border-radius:7px}
+.shell .game-card.exe-missing .locate-exe:hover{outline:1px solid currentColor}
+
+.titlebar .download-trigger[aria-expanded=true] {background:var(--ember-soft);color:var(--ember)}
+.titlebar .download-trigger b {background:var(--ember);color:var(--bg)}
+.download-menu {width:min(370px,94vw)}
+.download-menu header {z-index:1}
+.download-menu article[data-state=baixando]>svg {color:var(--ember)}
+.download-menu article[data-state=concluído]>svg {color:var(--ready)}
+.download-menu article[data-state=erro]>svg {color:var(--danger)}
+.download-menu article small {white-space:normal;overflow-wrap:anywhere;line-height:1.45}
+@media(prefers-reduced-motion:no-preference){
+  html[data-animations=on] .download-menu article[data-state=baixando]>svg {animation:update-spin 1s linear infinite}
+}
+
+.download-menu footer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.download-menu footer button { color: var(--text-2); background: transparent; }
+.download-menu footer button:hover { color: var(--ember); background: var(--ember-soft); box-shadow: none; }
+
+.download-menu article[data-state=cancelado]>svg {color:var(--text-2)}
+.download-menu .download-cancel {padding:0 8px;background:transparent;color:var(--text-2)}
+.download-menu .download-cancel:hover {color:var(--danger);background:color-mix(in srgb,var(--danger) 10%,transparent)}
+.download-menu article button:disabled {opacity:.5;cursor:wait}
+.download-menu article button {font-size:var(--font-label)}

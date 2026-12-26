@@ -12,7 +12,7 @@ html:not([data-interface-style=classic98]) .app-title strong {font-size:13px;fon
 html:not([data-interface-style=classic98]) .workspace {background:transparent;}
 html:not([data-interface-style=classic98]) .workspace>aside {background:transparent;padding:12px;gap:12px;}
 html:not([data-interface-style=classic98]) .sidebar-brand {min-height:76px;padding:8px 0 14px;}
-html:not([data-interface-style=classic98]) .sidebar-brand img {width:58px;height:52px;filter:none;object-fit:contain;mix-blend-mode:normal;}
+html:not([data-interface-style=classic98]) .sidebar-brand img {width:clamp(44px,7.5vh,60px);height:clamp(44px,7.5vh,60px);flex:none;filter:none;object-fit:contain;mix-blend-mode:normal;}
 html:not([data-interface-style=classic98]) .workspace>aside nav {flex:1!important;min-height:0;overflow:auto;justify-content:flex-start;gap:7px;padding-top:0;}
 html:not([data-interface-style=classic98]) aside nav button {height:42px;min-height:42px;flex:none;gap:12px;padding:0 12px;border:0;background:transparent;box-shadow:none;border-radius:12px;font-weight:600;}
 html:not([data-interface-style=classic98]) aside nav button.active {background:var(--ember-soft);border:0;box-shadow:none;}
@@ -26,7 +26,7 @@ html:not([data-interface-style=classic98]) .sidebar-footer button.active {backgr
 html:not([data-interface-style=classic98]) .sidebar-footer button.active::before {content:'';position:absolute;left:0;height:21px;width:3px;border-radius:3px;background:var(--ember);box-shadow:0 0 12px var(--ember);}
 html:not([data-interface-style=classic98]) .sidebar-compact {padding:10px 6px;}
 html:not([data-interface-style=classic98]) .sidebar-compact .sidebar-brand {min-height:64px;}
-html:not([data-interface-style=classic98]) .sidebar-compact .sidebar-brand img {width:40px;height:40px;}
+html:not([data-interface-style=classic98]) .sidebar-compact .sidebar-brand img {width:42px;height:42px;}
 html:not([data-interface-style=classic98]) .sidebar-compact .sidebar-footer {display:none;}
 html:not([data-interface-style=classic98]) .page {padding:16px 24px 14px;}
 html:not([data-interface-style=classic98]) .page-heading {margin-bottom:10px;min-height:48px;}
@@ -133,18 +133,18 @@ html[data-tone=light]:not([data-interface-style=classic98]) :is(.titlebar,.works
 html[data-tone=light]:not([data-interface-style=classic98]) :is(.settings-panel,.game-card,.model-grid>article,.models-guide article,.models-overview article,.diagnostic-grid article,.session-panel) {background:var(--family-card)!important;border:0!important;box-shadow:none;}
 html[data-tone=light]:not([data-interface-style=classic98]) :is(.visual-categories>button,.visual-choices>button,.settings-toggle-row,.settings-choice-row button) {background:#f8f9fbe8;border-color:#24364a12;color:var(--text);}
 html[data-tone=light]:not([data-interface-style=classic98]) :is(.settings-tabs,.library-sort,.layout-switch) {background:#ffffff96;}
-html[data-tone=light]:not([data-interface-style=classic98]) :is(.visual-editor,.about-modal,.model-modal,.update-modal,.delete-game-modal) {background:#f6f8faed;color:var(--text);border-color:#26364a18;box-shadow:0 24px 70px #24364a20;}
-html[data-tone=light]:not([data-interface-style=classic98]) :is(.visual-editor input,.visual-editor select,input,select,textarea) {background:#ffffffd9!important;color:#465465!important;border-color:#cdd5df!important;box-shadow:none;}
+html[data-tone=light]:not([data-interface-style=classic98]) :is(.visual-editor,.about-modal,.model-modal,.update-modal) {background:#f6f8faed;color:var(--text);border-color:#26364a18;box-shadow:0 24px 70px #24364a20;}
+html[data-tone=light]:not([data-interface-style=classic98]) :is(input:not([type=checkbox],[type=radio],[type=range],[type=color]),select,textarea) {background:#ffffffd9!important;color:#465465!important;border-color:#cdd5df!important;box-shadow:none;}
 html[data-tone=light]:not([data-interface-style=classic98]) :is(.primary,.scene-actions>b) {color:#fff;background:color-mix(in srgb,var(--ember) 75%,#294054);}
 html[data-tone=light]:not([data-interface-style=classic98]) .switch::before,html[data-tone=light]:not([data-interface-style=classic98]) .switch::after {background:#fff;}
 html[data-tone=light]:not([data-interface-style=classic98]) :is(.eyebrow,.official-theme-state) {color:color-mix(in srgb,var(--ember) 65%,#304452);}
 html[data-tone=light]:not([data-interface-style=classic98]) :is(.sidebar-footer,.nav-count) {background:#ffffff80!important;box-shadow:none;}
 /* Shared modal scale and frosted surfaces, matching the SFDownloader side editors. */
 html:not([data-interface-style=classic98]) .modal-backdrop {background:#05081045;backdrop-filter:blur(6px);}
-html:not([data-interface-style=classic98]) :is(.about-modal,.model-modal,.update-modal,.delete-game-modal) {border:1px solid var(--family-edge);border-radius:18px;background:color-mix(in srgb,var(--panel) 92%,transparent);backdrop-filter:blur(24px) saturate(120%);box-shadow:0 20px 70px #0003;color:var(--text);}
-html:not([data-interface-style=classic98]) :is(.about-modal,.model-modal,.update-modal,.delete-game-modal) h2 {font-size:24px;line-height:1.2;letter-spacing:-.035em;font-weight:750;}
-html:not([data-interface-style=classic98]) :is(.about-modal,.model-modal,.update-modal,.delete-game-modal) p {font-size:13px;line-height:1.65;color:var(--text-2);}
-html:not([data-interface-style=classic98]) :is(.about-modal,.model-modal,.update-modal,.delete-game-modal) footer {border-top-color:var(--family-edge);gap:9px;}
+html:not([data-interface-style=classic98]) :is(.about-modal,.model-modal,.update-modal) {border:1px solid var(--family-edge);border-radius:18px;background:color-mix(in srgb,var(--panel) 92%,transparent);backdrop-filter:blur(24px) saturate(120%);box-shadow:0 20px 70px #0003;color:var(--text);}
+html:not([data-interface-style=classic98]) :is(.about-modal,.model-modal,.update-modal) h2 {font-size:24px;line-height:1.2;letter-spacing:-.035em;font-weight:750;}
+html:not([data-interface-style=classic98]) :is(.about-modal,.model-modal,.update-modal) p {font-size:13px;line-height:1.65;color:var(--text-2);}
+html:not([data-interface-style=classic98]) :is(.about-modal,.model-modal,.update-modal) footer {border-top-color:var(--family-edge);gap:9px;}
 html:not([data-interface-style=classic98]) :is(.about-close,.modal-close,.model-modal header>button) {width:30px;height:30px;border:0;border-radius:7px;background:transparent;color:var(--text-2);}
 html:not([data-interface-style=classic98]) .model-modal {padding:24px;}.model-modal>header {align-items:center;}
 html:not([data-interface-style=classic98]) .about-modal {display:grid;grid-template-columns:165px minmax(0,1fr);width:min(740px,94vw);position:relative;}
@@ -211,9 +211,5 @@ html[data-tone=light] .visual-border-group .visual-option-row {background:#fffff
 .layout-toggle-options {display:grid;gap:10px;}
 .visual-editor .layout-toggle-row {display:flex;align-items:center;justify-content:space-between;gap:18px;padding:13px 14px;border:1px solid var(--family-edge);border-radius:10px;background:color-mix(in srgb,var(--surface) 70%,transparent);}
 .layout-toggle-row>span {display:grid;gap:4px;min-width:0;}.layout-toggle-row strong{font-size:12px;font-weight:650;color:var(--text);}.layout-toggle-row small{font-size:11px;line-height:1.4;color:var(--text-2);}
-.visual-editor .layout-toggle-row .switch {position:relative;display:block;flex:0 0 42px;width:42px;height:24px;min-height:24px;padding:3px;border:0;border-radius:99px;background:color-mix(in srgb,var(--text-2) 26%,transparent);box-shadow:none;transition:background .18s;}
-.visual-editor .layout-toggle-row .switch i {display:block;width:18px;height:18px;margin:0;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transform:translateX(0);transition:transform .2s cubic-bezier(.2,.7,.2,1);}
-.visual-editor .layout-toggle-row .switch.on {background:var(--ember);}.visual-editor .layout-toggle-row .switch.on i {margin:0;background:#fff;transform:translateX(18px);}
 .layout-toggle-row.is-disabled {opacity:.45;}.visual-editor .layout-toggle-row .switch:disabled {opacity:1;cursor:not-allowed;}
 html[data-interface-style=classic98] .visual-editor .layout-toggle-row .switch i {transform:none!important;}
-@media(prefers-reduced-motion:reduce){.visual-editor .layout-toggle-row .switch i{transition:none;}}

@@ -21,23 +21,11 @@
 .ui-select-trigger svg { flex: 0 0 auto; color: var(--muted); transition: transform .15s; }
 .ui-select.open .ui-select-trigger { border-color: var(--ember); box-shadow: 0 0 0 2px var(--ember-soft); }
 .ui-select.open .ui-select-trigger svg { transform: rotate(180deg); color: var(--ember); }
-.ui-select-menu { position: absolute; z-index: 40; top: calc(100% + 6px); right: 0; left: 0; padding: 5px; border: 1px solid var(--line); border-radius: 9px; background: #151922; box-shadow: 0 16px 35px rgba(0, 0, 0, .5); }
-.ui-select-search { height: 30px; display: flex; align-items: center; gap: 7px; margin-bottom: 4px; padding: 0 7px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); background: var(--panel); }
-.ui-select-search:focus-within { border-color: var(--ember); }
-.ui-select-search input { width: 100%; min-width: 0; border: 0; outline: 0; color: var(--text); background: transparent; font-size: var(--font-small); }
-.ui-select-search input::placeholder { color: var(--muted); }
-.ui-select-options { max-height: 128px; overflow: auto; overscroll-behavior: contain; }
-.ui-select-menu button { width: 100%; min-height: 28px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 7px; border-radius: 6px; color: var(--text-2); font-size: var(--font-small); text-align: left; }
-.ui-select-menu button:hover, .ui-select-menu button.selected { color: var(--text); background: var(--surface-2); }
-.ui-select-menu button.selected { color: var(--ember); }
-.ui-select-menu button i { color: var(--muted); font-size: var(--font-label); font-style: normal; }
-.ui-select-options p { margin: 7px; color: var(--muted); font-size: var(--font-small); text-align: center; }
 .catalog-selection { margin-top: 12px; display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 10px; background: var(--surface); }
 .catalog-selection > div:last-child { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .catalog-selection b { font-size: var(--font-body); }
 .catalog-selection small { color: var(--muted); font-size: var(--font-label); }
 .model-modal > footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
-.delete-game-modal { position: relative; width: min(430px, 94vw); padding: 24px; border: 1px solid rgba(239, 68, 68, .25); border-radius: 14px; background: var(--panel); box-shadow: 0 24px 70px #000; }
 .modal-close { position: absolute; top: 12px; right: 12px; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); }
 .modal-close:hover { color: var(--text); background: var(--surface); }
 .about-modal { width: min(620px, 94vw); max-height: calc(100vh - 28px); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: 0 24px 70px #000; }
@@ -63,12 +51,65 @@
 .about-repository { color: var(--ember); font-size: var(--font-small); font-weight: 700; }
 .about-repository:hover { text-decoration: underline; }
 @media (max-width: 520px) { .about-features { grid-template-columns: 1fr; } .about-modal-footer { flex-wrap: wrap; } }
-.delete-game-icon { width: 44px; height: 44px; display: grid; place-items: center; margin-bottom: 14px; border-radius: 12px; color: var(--danger); background: rgba(239, 68, 68, .12); }
-.delete-game-modal .eyebrow { color: #fb7185; }
-.delete-game-modal h2 { margin: 0 0 8px; font-size: 19px; }
-.delete-game-modal > p { margin: 0; color: var(--text-2); font-size: var(--font-small); line-height: 1.5; }
-.delete-game-path { display: flex; flex-direction: column; gap: 4px; margin-top: 16px; padding: 10px; border-radius: 9px; background: var(--surface); }
-.delete-game-path span { color: var(--muted); font-size: var(--font-label); }
-.delete-game-path b { overflow: hidden; color: var(--text-2); font: var(--font-label)/1.4 ui-monospace, Consolas, monospace; text-overflow: ellipsis; white-space: nowrap; }
-.delete-game-modal footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 
+
+.app-notice {
+  margin: auto;
+  padding: 0;
+  width: min(440px, calc(100vw - 36px));
+  max-height: calc(100dvh - 36px);
+  border: 1px solid var(--line);
+  border-radius: var(--theme-card-radius, var(--radius));
+  box-shadow: var(--shadow);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+.app-notice[open] { display: flex; flex-direction: column; }
+.app-notice::backdrop { background: #05070b99; backdrop-filter: blur(5px); }
+.app-notice header, .app-notice footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 20px 20px 0;
+}
+.app-notice h2 { margin: 0; flex: 1; font-size: 17px; line-height: 1.25; }
+.app-notice header button, .notice-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  background: transparent;
+}
+.app-notice header button:hover { background: var(--surface-2); color: var(--text); }
+.notice-icon { width: 40px; height: 40px; background: var(--ember-soft); color: var(--ember); }
+.notice-icon img { width: 40px; height: 40px; object-fit: contain; border-radius: inherit; }
+.app-notice[data-kind=delete] .notice-icon, .app-notice .danger-button {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+.app-notice .danger-button:hover { border-color: var(--danger); }
+.app-notice[data-kind=warning] .notice-icon { color: var(--status-warning); background: var(--status-warning-soft); }
+#notice-content { padding: 14px 20px 20px; overflow: auto; }
+#notice-content p { margin: 0; font-size: var(--font-body); line-height: 1.6; }
+#notice-content .notice-detail {
+  margin-top: 12px;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: var(--font-small);
+  user-select: text;
+}
+.app-notice footer {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  padding: 14px 20px;
+}
+.app-notice footer button { min-width: 94px; }
+.app-notice button:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }

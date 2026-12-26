@@ -21,6 +21,20 @@ fn catalog() -> Result<Vec<OfficialAsset>, String> {
  if let Some(assets)=UPDATED.get_or_init(||Mutex::new(None)).lock().map_err(|e|e.to_string())?.clone(){return Ok(assets)}
  parse_catalog(include_str!("official_manifest.json"))
 }
+// Older cached catalogs can predate an app upgrade. Retain their updates and
+// fill in any newly bundled variants missing from that cache.
+fn merged_catalog(text:&str) -> Result<Vec<OfficialAsset>,String> {
+    let mut assets = parse_catalog(text)?;
+    if !assets.is_empty() {
+        for asset in parse_catalog(include_str!("official_manifest.json"))? {
+            if !assets.iter().any(|item| item.id == asset.id) {
+                assets.push(asset);
+            }
+        }
+    }
+    Ok(assets)
+}
+
 fn parse_catalog(text:&str) -> Result<Vec<OfficialAsset>, String> {
     let assets: Vec<OfficialAsset> = serde_json::from_str(text)
         .map_err(|e| format!("Catálogo de temas inválido: {e}"))?;
@@ -138,6 +152,10 @@ mod tests {
     fn catalog_has_complete_groups_and_rejects_suffix_as_theme() {
         let assets = catalog().unwrap();
         assert!(group(&assets, "cyberpunk").is_ok());
+        let older = serde_json::to_string(&assets[..3]).unwrap();
+        let merged = merged_catalog(&older).unwrap();
+        assert_eq!(merged.len(),assets.len());
+        assert!(group(&merged, "gta-6--vice-city").is_ok());
         assert!(group(&assets, "cyberpunk--v-sunset").is_ok());
         assert!(group(&assets, "cyberpunk-medium").is_err());
         assert!(group(&assets, "../escape").is_err());
@@ -145,7 +163,7 @@ mod tests {
 }
 
 pub(crate) fn restore_catalog(app:&AppHandle){
- if let Ok(dir)=app.path().app_data_dir(){if let Ok(text)=std::fs::read_to_string(dir.join("official-catalog.json")){if let Ok(data)=parse_catalog(&text){if let Ok(mut slot)=UPDATED.get_or_init(||Mutex::new(None)).lock(){*slot=Some(data);}}}}
+ if let Ok(dir)=app.path().app_data_dir(){if let Ok(text)=std::fs::read_to_string(dir.join("official-catalog.json")){if let Ok(data)=merged_catalog(&text){if let Ok(mut slot)=UPDATED.get_or_init(||Mutex::new(None)).lock(){*slot=Some(data);}}}}
 }
 #[tauri::command]
 pub async fn refresh_official_theme_catalog(app:AppHandle)->Result<Vec<OfficialAsset>,String>{
@@ -154,7 +172,7 @@ pub async fn refresh_official_theme_catalog(app:AppHandle)->Result<Vec<OfficialA
   let mut response=client.get("https://raw.githubusercontent.com/NskBR/SFDownloader-App/main/themes/manifest.json").header("Cache-Control","no-cache").send().map_err(|_|"Não foi possível consultar o catálogo. Os temas offline foram mantidos.")?.error_for_status().map_err(|_|"Catálogo indisponível.")?;
   let mut bytes=Vec::new();response.by_ref().take(1024*1024+1).read_to_end(&mut bytes).map_err(|e|e.to_string())?;
   if bytes.len()>1024*1024{return Err("Catálogo excede o limite.".into())}
-  let text=std::str::from_utf8(&bytes).map_err(|e|e.to_string())?;let data=parse_catalog(text)?;
+  let text=std::str::from_utf8(&bytes).map_err(|e|e.to_string())?;let data=merged_catalog(text)?;
   if data.is_empty(){return Err("Catálogo vazio.".into())}
   let dir=app.path().app_data_dir().map_err(|e|e.to_string())?;std::fs::create_dir_all(&dir).map_err(|e|e.to_string())?;std::fs::write(dir.join("official-catalog.json"),text).map_err(|e|e.to_string())?;
   *UPDATED.get_or_init(||Mutex::new(None)).lock().map_err(|e|e.to_string())?=Some(data.clone());Ok(data)

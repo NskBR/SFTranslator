@@ -1,62 +1,186 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { BarChart3, RefreshCw } from "../components/icons";
+import { CheckCircle2, AlertCircle, Languages, RefreshCw } from "lucide-react";
+import { Artwork } from "../components/LibraryTools";
+import type { Game } from "../types";
 
-type MetricsSnapshot = { translatedWords: number; workedGames: number; failedGames: number };
-const format = (value: number) => new Intl.NumberFormat("pt-BR").format(value);
+type MetricsSnapshot = {
+  translatedWords: number;
+  workedGames: number;
+  failedGames: number;
+  wordsByGame?: Record<string, number>;
+  failedIds?: string[];
+};
+const format = (value: number) => value.toLocaleString("pt-BR");
 
-export function MetricsPage() {
+export function MetricsPage({ games, demo }: { games: Game[]; demo: boolean }) {
   const [metrics, setMetrics] = useState<MetricsSnapshot>();
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [filter, setFilter] = useState("Todos");
+  const generation = useRef(0);
   const load = useCallback(async () => {
+    const request = ++generation.current;
+    setBusy(true);
     try {
-      setMetrics(await invoke<MetricsSnapshot>("translation_metrics"));
-      setError(undefined);
-    } catch (reason) {
-      setError(String(reason));
+      const data = demo
+        ? {
+            translatedWords: 17120,
+            workedGames: 2,
+            failedGames: 1,
+            wordsByGame: {
+              "demo-hollow": 10420,
+              "demo-moon": 6700,
+              "demo-stray": 0,
+            },
+            failedIds: ["demo-stray"],
+          }
+        : await invoke<MetricsSnapshot>("translation_metrics");
+      if (request === generation.current) {
+        setMetrics(data);
+        setError("");
+      }
+    } catch (e) {
+      if (request === generation.current) setError(String(e));
+    } finally {
+      if (request === generation.current) setBusy(false);
     }
-  }, []);
-
+  }, [demo]);
   useEffect(() => {
     void load();
-    let timeout: number | undefined;
-    const listener = listen("metrics-updated", () => {
-      window.clearTimeout(timeout);
-      timeout = window.setTimeout(() => void load(), 300);
+    if (demo) return;
+    let timer: number | undefined;
+    const off = listen("metrics-updated", () => {
+      if (!timer)
+        timer = window.setTimeout(() => {
+          timer = undefined;
+          void load();
+        }, 1000);
     });
     return () => {
-      window.clearTimeout(timeout);
-      void listener.then(unlisten => unlisten());
+      generation.current++;
+      clearTimeout(timer);
+      void off.then((stop) => stop());
     };
-  }, [load]);
-
-  const worked = metrics?.workedGames ?? 0;
-  const failed = metrics?.failedGames ?? 0;
-  const total = worked + failed;
-  const percent = total ? Math.round(worked / total * 100) : 0;
-
-  return <section className="page translator-metrics-page">
-    <header className="translator-metrics-header">
-      <div><h1>Métricas</h1><p>Traduções e resultados de jogos registrados pelo SFTranslator.</p></div>
-      <button type="button" className="secondary" onClick={() => void load()}><RefreshCw size={16}/> Atualizar</button>
-    </header>
-    {error && <p className="translator-metrics-error" role="alert">Não foi possível carregar as métricas: {error}</p>}
-    <div className="translator-metrics-layout">
-      <section className="translator-metrics-chart" aria-label="Distribuição dos jogos com resultado registrado">
-        <h2>Resultado dos jogos</h2>
-        <div className="translator-metrics-donut" style={{ background: total ? `conic-gradient(var(--ready) 0 ${percent}%, var(--danger) ${percent}% 100%)` : "var(--surface-2)" }}>
-          <div><strong>{format(total)}</strong><span>com resultado</span></div>
-        </div>
-        <div className="translator-metrics-legend"><span><i className="success"/>Funcionaram</span><b>{format(worked)}</b></div>
-        <div className="translator-metrics-legend"><span><i className="failure"/>Falharam</span><b>{format(failed)}</b></div>
-      </section>
-      <div className="translator-metrics-cards">
-        <article className="translator-metric-card hero"><div className="translator-metric-heading"><BarChart3 size={18}/><span>Palavras traduzidas</span></div><strong>{format(metrics?.translatedWords ?? 0)}</strong><p>Palavras produzidas pelos motores durante sessões monitoradas.</p></article>
-        <article className="translator-metric-card success"><span>Jogos que funcionaram</span><strong>{format(worked)}</strong><p>Jogos com ao menos uma tradução registrada após a última falha de sessão.</p></article>
-        <article className="translator-metric-card failure"><span>Jogos que falharam</span><strong>{format(failed)}</strong><p>Jogos cuja última sessão monitorada terminou com erro de preparação ou execução.</p></article>
+  }, [load, demo]);
+  const worked = metrics?.workedGames ?? 0,
+    failed = metrics?.failedGames ?? 0,
+    total = worked + failed;
+  const failures = new Set(metrics?.failedIds);
+  const entries = games
+    .map((game) => ({
+      game,
+      count: metrics?.wordsByGame?.[game.id] ?? 0,
+      failed: failures.has(game.id),
+    }))
+    .filter((item) => item.failed || item.count > 0)
+    .sort((a, b) => b.count - a.count);
+  const rows = entries.filter(
+    (item) =>
+      filter === "Todos" ||
+      (item.failed ? filter === "Falhas" : filter === "Com tradução"),
+  );
+  const max = entries[0]?.count || 1;
+  return (
+    <section className="page insights">
+      <header>
+        <h1>Métricas</h1>
+        <button
+          className="secondary"
+          disabled={busy}
+          onClick={() => void load()}
+        >
+          <RefreshCw size={15} />
+          Atualizar
+        </button>
+      </header>
+      {error && (
+        <p role="alert">Não foi possível carregar as métricas. {error}</p>
+      )}
+      <div className="insight-totals">
+        <article>
+          <Languages />
+          <span>Palavras traduzidas</span>
+          <strong>{metrics ? format(metrics.translatedWords) : "—"}</strong>
+        </article>
+        <article>
+          <CheckCircle2 />
+          <span>Jogos com tradução</span>
+          <strong>{metrics ? format(worked) : "—"}</strong>
+        </article>
+        <article>
+          <AlertCircle />
+          <span>Jogos com falha</span>
+          <strong>{metrics ? format(failed) : "—"}</strong>
+        </article>
       </div>
-    </div>
-    <p className="translator-metrics-note">A contagem começa nesta versão e separa palavras por espaços no texto traduzido. Abrir o jogo sem tradução registrada não é considerado sucesso; textos vindos do cache antigo não entram no total.</p>
-  </section>;
+      <div className="insight-ratio">
+        <span>Resultados registrados</span>
+        <div>
+          <i style={{ width: total ? (worked / total) * 100 + "%" : "0%" }} />
+          <i style={{ width: total ? (failed / total) * 100 + "%" : "0%" }} />
+        </div>
+        <b>
+          {total
+            ? Math.round((worked / total) * 100) + "% com tradução"
+            : "Sem registros"}
+        </b>
+      </div>
+      <div className="insight-library">
+        <header>
+          <h2>Jogos da biblioteca</h2>
+          <div>
+            {["Todos", "Com tradução", "Falhas"].map((name) => (
+              <button
+                key={name}
+                aria-pressed={name === filter}
+                onClick={() => setFilter(name)}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+        </header>
+        <div className="insight-rows">
+          {rows.map(({ game, count, failed }) => (
+            <article key={game.id}>
+              <Artwork game={game} />
+              <div>
+                <strong data-tip={game.name}>{game.name}</strong>
+                <small>{game.engine}</small>
+              </div>
+              <div className="insight-bar">
+                <i style={{ width: (count / max) * 100 + "%" }} />
+              </div>
+              <b>
+                {format(count)} {count === 1 ? "palavra" : "palavras"}
+              </b>
+              <span data-failed={failed}>
+                {failed ? (
+                  <AlertCircle size={15} />
+                ) : (
+                  <CheckCircle2 size={15} />
+                )}
+                {failed ? "Falha" : "Traduziu"}
+              </span>
+            </article>
+          ))}
+          {!rows.length && !error && (
+            <p>
+              {!metrics
+                ? "Carregando…"
+                : !entries.length
+                  ? "Os jogos aparecem aqui após uma tradução ou falha registrada."
+                  : "Nenhum jogo nesta categoria."}
+            </p>
+          )}
+        </div>
+      </div>
+      <small>
+        Os totais incluem jogos removidos. O resultado de cada jogo reflete a
+        última tradução ou falha registrada.
+      </small>
+    </section>
+  );
 }

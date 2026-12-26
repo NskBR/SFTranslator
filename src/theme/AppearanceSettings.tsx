@@ -1,29 +1,58 @@
-import {ThemePreview} from './ThemePreview';
+import {RangeField} from "../components/ui/RangeField";
+import { UiSelect } from "../components/ui/UiSelect";
 import {AppearanceStudio} from "./AppearanceStudio";
-import { useEffect, useState } from "react";
+import {themeImage} from "./themeImages";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Check, ImagePlus, PackagePlus, Palette, Trash2 } from "../components/icons";
+import { ImagePlus, PackagePlus, Plus, Palette, Trash2 } from "../components/icons";
 import type { AppSettings, ThemePreferences } from "../types";
-import { defaultAppearance, themePresets, type LocalTheme, type ThemeImage } from "./presets";
+import { defaultAppearance, type LocalTheme, type ThemeImage } from "./presets";
 import { compileCustomCss } from "./customCss";
+import { baseThemeSettings } from "./baseThemeSettings";
 import { OfficialThemes } from "./OfficialThemes";
+
+function LocalPreview({id}:{id?:string}) {
+  const node=useRef<HTMLSpanElement>(null);
+  const [src,setSrc]=useState<string>();
+  useEffect(()=>{
+    if(!id || !node.current)return;
+    let disposed=false;
+    let url:string|undefined;
+    const load=()=>void themeImage(id).then(blob=>{
+      if(disposed)return;
+      url=URL.createObjectURL(blob);
+      setSrc(url);
+    }).catch(()=>{ /* Keep the palette icon if the preview is missing. */ });
+    const observer=typeof IntersectionObserver==="undefined" ? null :
+      new IntersectionObserver(entries=>{
+        if(!entries.some(entry=>entry.isIntersecting))return;
+        observer?.disconnect();
+        load();
+      },{rootMargin:"260px"});
+    if(observer)observer.observe(node.current);
+    else load();
+    return ()=>{
+      disposed=true;
+      observer?.disconnect();
+      if(url)URL.revokeObjectURL(url);
+    };
+  },[id]);
+  return <span ref={node}>{src ? <img src={src} decoding="async" alt=""/> : <Palette size={24}/>}</span>;
+}
 
 export function AppearanceSettings({ settings, onChange, onError }: {
   settings: AppSettings; onChange: (value: AppSettings) => void; onError: (message: string) => void;
 }) {
   const appearance = { ...defaultAppearance, ...settings.appearance };
+
   const [images, setImages] = useState<ThemeImage[]>([]);
   const [themes, setThemes] = useState<LocalTheme[]>([]);
-  const [previews, setPreviews] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [cssDraft, setCssDraft] = useState(appearance.customCss);
   const available = "__TAURI_INTERNALS__" in window;
   const update = (change: Partial<ThemePreferences>) => onChange({ ...settings, appearance: { ...appearance, ...change } });
-  const selectBaseTheme = (theme: AppSettings["theme"]) => onChange({ ...settings, theme, appearance: {
-    ...appearance, visual: {...appearance.visual,skin:"modern",background:{...appearance.visual?.background,enabled:false}} as ThemePreferences["visual"], accent: appearance.accent, background: null, panel: null, surface: null,
-    imageId: null, localThemeId: null, officialThemeId: null, gradient: "none", customCss: "",
-  } });
+  const selectBaseTheme = (theme: AppSettings["theme"]) => onChange(baseThemeSettings(settings,theme));
   useEffect(() => setCssDraft(appearance.customCss), [appearance.customCss]);
 
   useEffect(() => {
@@ -32,16 +61,6 @@ export function AppearanceSettings({ settings, onChange, onError }: {
       .then(([loadedImages, loadedThemes]) => { setImages(loadedImages); setThemes(loadedThemes); })
       .catch(error => onError(String(error)));
   }, [available, onError]);
-
-  useEffect(() => {
-    if (!available || !themes.length) return;
-    let cancelled = false;
-    Promise.all(themes.map(async theme => {
-      try { return [theme.id, await invoke<string>("read_theme_image", { id: theme.variants[0]?.preview })] as const; }
-      catch { return [theme.id, ""] as const; }
-    })).then(entries => { if (!cancelled) setPreviews(Object.fromEntries(entries)); });
-    return () => { cancelled = true; };
-  }, [available, themes]);
 
   const importAsset = async (kind: "image" | "zip") => {
     if (!available || busy) return;
@@ -70,26 +89,36 @@ export function AppearanceSettings({ settings, onChange, onError }: {
     } catch (error) { onError(String(error)); }
   };
 
-  return <div className="appearance-settings"><AppearanceStudio settings={settings} onChange={onChange} onError={onError} baseGallery={<>{themePresets.map(theme => {
-        const selected = settings.theme === theme.id && !appearance.visual?.background?.enabled && appearance.visual?.skin!=='classic98' && !appearance.localThemeId && !appearance.officialThemeId && !appearance.imageId && !appearance.accent && !appearance.customCss;
-        return <button type="button" key={theme.id} className={`theme-tile ${selected ? "selected" : ""}`} aria-pressed={selected} onClick={() => selectBaseTheme(theme.id)}>
-          {selected && <span className="base-theme-check"><Check size={12} strokeWidth={3}/></span>}
-          <ThemePreview background={theme.gradient || theme.background} accent={theme.accent}/><span className="theme-caption"><b>{theme.name}</b><small>{selected ? "Atual" : "\u00a0"}</small></span>
-        </button>;
-      })}</>}/>
-
-    <section className="settings-panel">
-      <div className="settings-panel-heading"><div className="settings-panel-icon"><ImagePlus size={18}/></div><div><h2>Imagem e gradiente</h2><p>Imagens locais ficam no armazenamento do app e funcionam offline.</p></div></div>
-      <div className="appearance-inline"><label className="settings-field">Gradiente<select value={appearance.gradient} onChange={event => update({ gradient: event.target.value as ThemePreferences["gradient"] })}><option value="none">Nenhum</option><option value="aurora">Aurora</option><option value="sunset">Pôr do sol</option><option value="ocean">Oceano</option><option value="cyberpunk">Cyberpunk</option></select></label><label className="settings-field">Ângulo: {appearance.gradientAngle}°<input type="range" min="0" max="360" value={appearance.gradientAngle} onChange={event => update({ gradientAngle: Number(event.target.value) })}/></label></div>
-      <div className="appearance-inline"><button className="secondary" type="button" disabled={!available || busy} onClick={() => void importAsset("image")}>Importar PNG/GIF</button><label className="settings-field">Imagem de fundo<select value={images.some(image => image.id === appearance.imageId) ? appearance.imageId! : ""} onChange={event => update({ imageId: event.target.value || null, localThemeId: null, officialThemeId: null })}><option value="">Nenhuma</option>{images.map(image => <option value={image.id} key={image.id}>{image.name}</option>)}</select></label></div>
-    </section>
+  return <div className="appearance-settings">
+    <AppearanceStudio settings={settings} onChange={onChange} onError={onError} onSelectTheme={selectBaseTheme}/>
 
     <OfficialThemes settings={settings} onChange={onChange}/>
 
+    <section className="settings-panel local-gallery">
+      <div className="settings-panel-heading">
+        <div className="settings-panel-icon"><PackagePlus size={18}/></div>
+        <div><h2>Temas locais</h2><p>Importe um ZIP com theme.json e imagens PNG/GIF, no formato do SFDownloader.</p></div>
+        <button className="secondary local-add" aria-label="Adicionar tema local" type="button" disabled={!available || busy} onClick={() => void importAsset("zip")}><Plus size={15}/>Adicionar</button>
+      </div>
+      {!!themes.length && <div className="local-cards">{themes.map(theme => {
+        const active = appearance.localThemeId === theme.id;
+        const preview = theme.variants[active ? appearance.localThemeVariant : 0]?.preview;
+        return <article key={theme.id}>
+          <button className="local-pick" type="button" aria-pressed={active} onClick={() => update({ visual: {...appearance.visual,skin:"modern",background:{...appearance.visual?.background,enabled:false}} as ThemePreferences["visual"], localThemeId: theme.id, officialThemeId: null, localThemeVariant: active?appearance.localThemeVariant:0, imageId: null })}>
+            <LocalPreview key={preview} id={preview}/>
+            <b data-tip={theme.name}>{theme.name}</b>
+            <small>{active?"Atual · ":""}{theme.author || "Autor não informado"} · {theme.variants.length} {theme.variants.length === 1 ? "variação" : "variações"}</small>
+          </button>
+          <button type="button" className="local-remove" data-tip="Remover tema" aria-label={`Remover ${theme.name}`} onClick={() => void removeTheme(theme)}><Trash2 size={14}/></button>
+          {active && theme.variants.length>1 && <UiSelect ariaLabel="Variação do tema" value={String(appearance.localThemeVariant)} onChange={v=>update({localThemeVariant:Number(v)})} searchable={theme.variants.length>5} options={theme.variants.map((variant,index)=>({value:String(index),label:variant.name}))}/>}
+        </article>
+      })}</div>}
+    </section>
+
     <section className="settings-panel">
-      <div className="settings-panel-heading"><div className="settings-panel-icon"><PackagePlus size={18}/></div><div><h2>Temas locais</h2><p>Importe um ZIP com theme.json e imagens PNG/GIF, no formato do SFDownloader.</p></div></div>
-      <button className="secondary" type="button" disabled={!available || busy} onClick={() => void importAsset("zip")}>Adicionar tema local</button>
-      <div className="local-theme-list">{themes.map(theme => <div className={`local-theme-row ${appearance.localThemeId === theme.id ? "selected" : ""}`} key={theme.id}>{previews[theme.id] && <img className="local-theme-preview" src={previews[theme.id]} alt=""/>}<button type="button" onClick={() => update({ visual: {...appearance.visual,skin:"modern",background:{...appearance.visual?.background,enabled:false}} as ThemePreferences["visual"], localThemeId: theme.id, officialThemeId: null, localThemeVariant: 0, imageId: null })}><b>{theme.name}</b><small>{theme.author || "Autor não informado"} · {theme.variants.length} {theme.variants.length === 1 ? "variação" : "variações"}</small></button>{appearance.localThemeId === theme.id && <select aria-label="Variação do tema" value={appearance.localThemeVariant} onChange={event => update({ localThemeVariant: Number(event.target.value) })}>{theme.variants.map((variant, index) => <option key={index} value={index}>{variant.name}</option>)}</select>}<button type="button" className="local-theme-delete" aria-label={`Remover ${theme.name}`} onClick={() => void removeTheme(theme)}><Trash2 size={15}/></button></div>)}</div>
+      <div className="settings-panel-heading"><div className="settings-panel-icon"><ImagePlus size={18}/></div><div><h2>Imagem e gradiente</h2><p>Imagens locais ficam no armazenamento do app e funcionam offline.</p></div></div>
+      <div className="appearance-inline"><label className="settings-field">Gradiente<UiSelect ariaLabel="Gradiente" value={appearance.gradient} searchable={false} onChange={gradient=>update({gradient:gradient as ThemePreferences["gradient"]})} options={[{value:"none",label:"Nenhum"},{value:"aurora",label:"Aurora"},{value:"sunset",label:"Pôr do sol"},{value:"ocean",label:"Oceano"},{value:"cyberpunk",label:"Cyberpunk"}]}/></label><label className="settings-field">Ângulo: {appearance.gradientAngle}°<RangeField min="0" max="360" value={appearance.gradientAngle} onChange={event => update({ gradientAngle: Number(event.target.value) })}/></label></div>
+      <div className="appearance-inline"><button className="secondary" type="button" disabled={!available || busy} onClick={() => void importAsset("image")}>Importar PNG/GIF</button><label className="settings-field">Imagem de fundo<UiSelect ariaLabel="Imagem de fundo" value={images.some(image=>image.id===appearance.imageId)?appearance.imageId!:""} onChange={id=>update({imageId:id||null,localThemeId:null,officialThemeId:null})} options={[{value:"",label:"Nenhuma"},...images.map(image=>({value:image.id,label:image.name}))]}/></label></div>
     </section>
 
     <section className="settings-panel appearance-css-panel">

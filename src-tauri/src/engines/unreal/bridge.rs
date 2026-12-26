@@ -62,7 +62,7 @@ pub(super) fn start(
     port: u16,
     stop: Arc<AtomicBool>,
 ) -> thread::JoinHandle<()> {
-    thread::spawn(move || {
+    crate::session::spawn_worker(move || {
         let client = match Client::builder().timeout(Duration::from_secs(45)).build() {
             Ok(client) => client,
             Err(error) => {
@@ -72,7 +72,7 @@ pub(super) fn start(
         };
         let requests = root.join("requests");
         let responses = root.join("responses");
-        let cache = match cache_directory(&game) {
+        let cache = match crate::library::prepare(&game) {
             Ok(cache) => cache,
             Err(error) => {
                 session_log(&app, "error", format!("Unreal: {error}"));
@@ -83,6 +83,7 @@ pub(super) fn start(
             session_log(&app, "error", format!("Unreal: cache indisponível: {error}"));
             return;
         }
+        let mut memory = std::collections::HashMap::<String, String>::new();
         while !stop.load(Ordering::Relaxed) {
             let Ok(entries) = fs::read_dir(&requests) else {
                 thread::sleep(Duration::from_millis(100));
@@ -93,7 +94,7 @@ pub(super) fn start(
                 .collect();
             paths.sort(); // d_ (dialogue) precedes m_ (menus)
             if paths.is_empty() {
-                thread::sleep(Duration::from_millis(100));
+                thread::sleep(Duration::from_millis(8));
                 continue;
             }
             for path in paths.into_iter().take(8) {
@@ -117,7 +118,7 @@ pub(super) fn start(
                 }
                 let digest = format!("{:x}", Sha256::digest(text.as_bytes()));
                 let cached = cache.join(format!("{digest}.txt"));
-                let cached_value = fs::read_to_string(&cached);
+                let cached_value = memory.get(&digest).cloned().map(Ok).unwrap_or_else(|| fs::read_to_string(&cached));
                 let from_cache = cached_value.is_ok();
                 let translation = match cached_value {
                     Ok(value) => value,
@@ -132,6 +133,10 @@ pub(super) fn start(
                         }
                     },
                 };
+                if translation != text && !memory.contains_key(&digest) {
+                    if memory.len() >= 512 { memory.clear(); }
+                    memory.insert(digest, translation.clone());
+                }
                 if let Err(error) = write_response(&response_path, &translation) {
                     session_log(&app, "error", format!("Unreal: resposta não entregue: {error}"));
                 }
@@ -143,6 +148,8 @@ pub(super) fn start(
                     ));
                 }
                 fs::remove_file(&path).ok();
+                // Recheck for new dialogue after each lower-priority menu item.
+                if !interactive { break; }
             }
         }
     })

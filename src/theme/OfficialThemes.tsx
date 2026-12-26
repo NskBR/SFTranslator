@@ -38,7 +38,7 @@ export function OfficialThemes({ settings, onChange }: {
       setInstalled(current => [...new Set([...current, id])]);
       onChange({ ...settings, appearance: {
         ...appearance, visual:{...appearance.visual,skin:"modern",background:{...appearance.visual?.background,enabled:false}} as typeof appearance.visual, officialThemeId: id, localThemeId: null, imageId: image.sha256,
-        accent: null, background: null, panel: null, surface: null, gradient: "none",
+        accent: appearance.accent, background: null, panel: null, surface: null, gradient: "none",
       } });
     } catch (cause) { setError(String(cause)); }
     finally { setBusy(null); }
@@ -72,7 +72,7 @@ export function OfficialThemes({ settings, onChange }: {
           <span className="official-theme-preview">{officialPreview(variant.id) && <img src={officialPreview(variant.id)} alt="" loading="lazy" draggable={false}/>} {selected && <span className="official-theme-check"><Check size={13}/></span>}</span>
           <strong>{group.name}</strong><span className="official-theme-state">{busy === variant.id ? downloaded ? "Aplicando…" : "Baixando…" : selected ? "Baixado · Atual" : downloaded ? "Baixado · Aplicar" : "Clique para baixar"}</span>
         </button>
-        {downloaded && <button type="button" className="official-theme-delete" aria-label={`Excluir tema ${group.name}: ${variant.name}`} title="Excluir imagens baixadas" disabled={busy !== null} onClick={() => void remove(variant.id)}><Trash2 size={14}/></button>}
+        {downloaded && <button type="button" className="official-theme-delete" aria-label={`Excluir tema ${group.name}: ${variant.name}`} data-tip="Excluir imagens baixadas" disabled={busy !== null} onClick={() => void remove(variant.id)}><Trash2 size={14}/></button>}
         {group.variants.length > 1 && <div className="official-theme-variant"><button type="button" aria-label={`Variação anterior de ${group.name}`} disabled={busy !== null} onClick={() => setChoices(current => ({ ...current, [group.id]: (index - 1 + group.variants.length) % group.variants.length }))}><ChevronLeft size={16}/></button><span>{index + 1}/{group.variants.length}</span><button type="button" aria-label={`Próxima variação de ${group.name}`} disabled={busy !== null} onClick={() => setChoices(current => ({ ...current, [group.id]: (index + 1) % group.variants.length }))}><ChevronRight size={16}/></button></div>}
       </div>;
     })}</div>

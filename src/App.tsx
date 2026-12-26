@@ -1,3 +1,9 @@
+import {saveCover} from "./hooks/useLibraryMedia";
+import {DownloadsMenu} from "./components/DownloadsMenu";
+import {LibraryAlerts,libraryAlerts} from "./components/LibraryAlerts";
+import {SessionTabs} from "./components/SessionTabs";
+import {Feedback} from "./components/Feedback";
+import {Cache,type Check} from "./pages/Cache";
 import {normalizeVisual,type VisualSettings} from "./theme/visualSettings";
 import {useScrollInertia} from "./hooks/useScrollInertia";
 import {VisualOutline} from "./theme/VisualOutline";
@@ -5,7 +11,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { confirm, open } from "@tauri-apps/plugin-dialog";
+import { showNotice } from "./components/ui/AppNotice";
+import { useNewGames } from "./hooks/useNewGames";
+import { useAutoScan, type Preview } from "./hooks/useAutoScan";
+import { FolderImport } from "./components/FolderImport";
+import { open } from "@tauri-apps/plugin-dialog";
 import "country-flag-icons/3x2/flags.css";
 import {
   Activity, ChevronLeft, ChevronRight, Gamepad2,
@@ -14,19 +24,18 @@ import {
 } from "./components/icons";
 import type { AppSettings, EngineHealth, Game, TranslationModel } from "./types";
 import type { DownloadTask, SessionLine } from "./types";
-import { DeleteGameModal } from "./components/Common";
 import { AboutModal } from "./components/AboutModal";
 import {ReleaseNotes} from "./components/ReleaseNotes";
 import { UpdateModal, UpdateSettingsRow, useUpdater } from "./components/Updater";
 import { LibraryPage } from "./pages/LibraryPage";
 import { GameDetails, Wizard } from "./pages/GameConfig";
 import { Models } from "./pages/Models";
-import { Diagnostics, DownloadsPage, EmptyPage, SessionPage } from "./pages/UtilityPages";
+import { Diagnostics, EmptyPage, SessionPage } from "./pages/UtilityPages";
 import { SettingsPage } from "./pages/Settings";
 import { MetricsPage } from "./pages/Metrics";
 import { isTestOnlyGame } from "./engines";
-import { applyTheme } from "./theme/applyTheme";
-import { initialSettings } from "./theme/presets";
+import { renderTheme, themeKey } from "./theme/themeTransition";
+import { initialSettings, isThemeId } from "./theme/presets";
 import { AppSidebar, AppTitlebar } from "./components/layout/AppChrome";
 import { useLibraryPreferences } from "./hooks/useLibraryPreferences";
 import { useSidebarWidth } from "./hooks/useSidebarWidth";
@@ -46,7 +55,7 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
     if (bootSettings) return bootSettings;
     try {
       const cached = localStorage.getItem("sftranslator_theme");
-      const theme = cached === "ocean" || cached === "violet" || cached === "contrast" || cached === "crimson" || cached === "forest" ? cached : "amber";
+      const theme = isThemeId(cached) ? cached : "amber";
       return { ...initialSettings, theme };
     } catch { return initialSettings; }
   });
@@ -59,18 +68,35 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
   const [filter, setFilter] = useState("Todos");
   const { view: libraryView, sort: librarySort, changeView: changeLibraryView, changeSort: changeLibrarySort } = useLibraryPreferences();
   const [toast, setToast] = useState<string>();
+  const [scanFolder, setScanFolder] = useState<{folder:string;initial?:Preview;onlyNew?:boolean}>();
   const [selectedGame, setSelectedGame] = useState<Game>();
   const [downloads, setDownloads] = useState<DownloadTask[]>([]);
   const [sessionGame, setSessionGame] = useState<Game>();
-  const [gamePendingDeletion, setGamePendingDeletion] = useState<Game>();
-  const [sessionLines, setSessionLines] = useState<SessionLine[]>([]);
-  const [sessionRunning, setSessionRunning] = useState(false);
+  const [reporting,report]=useState(false);
+  const [checks,check]=useState<Check[]>([]);
+  const [tabs,setTabs]=useState<Record<string,{game:Game;running:boolean;lines:SessionLine[];dismissedDiagnosis?:SessionLine}>>({});
+  const activeKey=Object.keys(tabs).filter(id=>tabs[id].running).join(",");
+  const active=useMemo(()=>activeKey?activeKey.split(","):[],[activeKey]);
+  const sessionRunning=active.length>0;
+  const current=sessionGame&&tabs[sessionGame.id];
+  const showConsole=(game:Game)=>{setSessionGame(game);setPage("Console")};
+  function append(id:string,line:SessionLine,end=false){
+    line={...line,time:new Date().toLocaleTimeString("pt-BR")};
+    setTabs(prev=>{const tab=prev[id];if(!tab)return prev;
+      return {...prev,[id]:{...tab,running:!end&&tab.running,lines:[...tab.lines.slice(-499),line]}}});
+  }
   const { sidebarRef, width: sidebarWidth, resizing: isResizingSidebar, compact: isSidebarCompact, startResize: startSidebarResize, toggleWidth: toggleSidebarWidth } = useSidebarWidth(visual.layout);
   const inTauri = "__TAURI_INTERNALS__" in window;
+  const { newIds, markImported, markSeen } = useNewGames();
+  const [scanRequest, requestScan] = useState(0);
+  const discovery = useAutoScan(inTauri && !screenshotMode && settings.autoScanEnabled
+    ? settings.autoScanFolder || undefined : undefined, !!scanFolder, games, scanRequest, settings.autoScanSeconds, setToast);
   const appWindow = inTauri ? getCurrentWindow() : undefined;
 
+  const wipeTheme = useRef(false);
   useEffect(() => {
-    void applyTheme(settings);
+    void renderTheme(settings, wipeTheme.current);
+    wipeTheme.current = false;
     try { localStorage.setItem("sftranslator_theme", settings.theme); } catch { /* noop */ }
   }, [settings]);
 
@@ -87,6 +113,38 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
     return () => { live = false; void resize.then(unlisten => unlisten()); };
   }, [inTauri]);
 
+  const alerts=useMemo(()=>libraryAlerts(games,checks,active),[games,checks,active]);
+  const missingIds=useMemo(()=>new Set(alerts.filter(a=>a.missing).map(a=>a.game.id)),[alerts]);
+  async function scan(gameId?:string){
+    const data=await invoke<Check[]>("check_library",{gameId,sizes:page==="Cache"});
+    if(!gameId)check(data);
+    else if(data.length) check(prev=>[...prev.filter(c=>c.id!==gameId),...data]);
+    return data;
+  }
+  async function locate(game:Game){
+    try{
+      const path=await open({title:"Localizar "+game.name,filters:[{name:"Executável",extensions:["exe"]}]});
+      if(!path||typeof path!=="string")return;
+      if (!await showNotice({
+        kind: "link", title: "Vincular cache ao executável?", action: "Vincular cache",
+        message: `Confirme que o arquivo abaixo é de “${game.name}”. A verificação identifica o motor, mas não garante que o jogo seja o mesmo.`,
+        detail: path,
+      })) return;
+      const next=await invoke<Game>("relocate_game",{gameId:game.id,path});
+      setTabs(old=>old[next.id]?{...old,[next.id]:{...old[next.id],game:next}}:old);
+      setSessionGame(g=>g?.id===next.id?next:g);
+      await refresh();
+      const c=(await scan()).find(v=>v.id===next.id);
+      if(!c?.ready&&next.modelInstalled)await launchGame(next);
+      else setToast(c?.ready?"Executável atualizado. Cache preservado.":"Caminho atualizado. Configure o modelo antes de instalar.");
+    }catch(e){setToast(String(e))}
+  }
+  async function recheck(){
+    try{await scan()}catch(e){setToast(String(e))}
+  }
+  useEffect(()=>{
+    if(inTauri&&!screenshotMode&&games.length)void recheck();
+  },[games,page==="Cache"]);
   const refresh = async () => {
     const results = await Promise.allSettled([
       invoke<Game[]>("list_games").then(setGames),
@@ -103,15 +161,18 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
       { engine: "Ren'Py", sourceFound: true, runtimeFound: true, modelFound: true, details: "Hook moderno e legado; servidor local LibreTranslate/Argos." },
       { engine: "Unity", sourceFound: true, runtimeFound: true, modelFound: false, details: "Instalador BepInEx/XUnity para Mono e IL2CPP." },
       { engine: "RPG Maker", sourceFound: true, runtimeFound: true, modelFound: false, details: "MV/MZ e Unite com integração local; versões antigas com OCR local e sobreposição." },
-      { engine: "Unreal", sourceFound: true, runtimeFound: true, modelFound: false, development: true, details: "Tradução experimental UMG para pacotes Unreal Win64 Shipping." }
+      { engine: "Unreal", sourceFound: true, runtimeFound: true, modelFound: false, development: false, details: "Tradução UMG para pacotes Unreal Win64 Shipping." }
     ]);
   }, []);
   useEffect(() => {
     if (!inTauri) return;
     const cleanups = Promise.all([
-      listen<{modelId:string;progress:number}>("model-download-progress", event => setDownloads(tasks => tasks.map(task => task.modelId === event.payload.modelId ? {...task, progress:event.payload.progress, detail:event.payload.progress < 100 ? `Baixando pacote… ${event.payload.progress}%` : "Finalizando instalação…"} : task))),
-      listen<SessionLine>("session-log", event => setSessionLines(lines => [...lines.slice(-499), event.payload])),
-      listen<{code:number}>("session-ended", event => { setSessionRunning(false); setSessionLines(lines => [...lines, {kind:"system",text:`Processo encerrado com código ${event.payload.code}.`}]); })
+      listen<{taskId:string;progress:number}>("model-download-progress", event => setDownloads(tasks => tasks.map(task => task.status==="baixando" && task.id === event.payload.taskId ? {...task, progress:event.payload.progress, detail:event.payload.progress < 100 ? `Baixando pacote… ${event.payload.progress}%` : "Finalizando instalação…"} : task))),
+      listen<SessionLine&{gameId:string}>("session-log",({payload})=>append(payload.gameId,payload)),
+      listen<{code:number;gameId:string}>("session-ended",({payload})=>{
+        append(payload.gameId,{kind:"system",text:"Processo encerrado com código "+payload.code+"."},true);
+        void refresh().catch(e=>setToast(String(e)));
+      })
     ]);
     return () => { cleanups.then(items => items.forEach(cleanup => cleanup())); };
   }, []);
@@ -137,9 +198,16 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
     } catch (e) { setToast(String(e)); return undefined; }
   };
 
-  const beginAddGame = async (engineHint?: string) => {
+  const chooseGamesFolder = async () => {
+    try {
+      const path = await open({ directory: true, multiple: false, title: "Escanear pasta de jogos" });
+      if (path) setScanFolder({folder:path});
+    } catch (error) { setToast(String(error)); }
+  };
+
+  const beginAddGame = async () => {
     setSelectedGame(undefined);
-    const game = await addGame(engineHint);
+    const game = await addGame();
     if (!game) return;
     if (game.engine === "Unreal" && isTestOnlyGame(game)) {
       setPage("Biblioteca");
@@ -166,27 +234,66 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
   };
 
   const updateSettings = (next: AppSettings) => {
+    wipeTheme.current = themeKey(next) !== themeKey(settings);
     setVisualPreview(null);setSettings(next);
+    if (!inTauri || screenshotMode) return;
     settingsSaveQueue.current = settingsSaveQueue.current.catch(() => undefined).then(() =>
       invoke<AppSettings>("update_settings", { settings: next })
     ).catch(error => { setToast(String(error)); });
   };
 
   const deleteModel = async (model: TranslationModel) => {
-    if (!await confirm(`Jogos dependentes voltarão ao estado “Modelo necessário”.`, { title: `Apagar ${model.fromName} → ${model.toName}?`, kind: "warning" })) return;
+    if (!await showNotice({
+      kind: "delete", title: `Excluir modelo de ${model.fromName} → ${model.toName}?`, action: "Excluir modelo",
+      message: "Os jogos que usam esse modelo voltarão ao estado “Modelo necessário”.",
+    })) return;
     try { await invoke("delete_model", { modelId: model.id }); await refresh(); setToast("Modelo removido e jogos dependentes atualizados."); }
     catch (e) { setToast(String(e)); }
   };
 
-  async function downloadModel(model: TranslationModel) {
-    const id = `${model.id}-${Date.now()}`;
-    setDownloads(tasks => [{ id, modelId:model.id, name: `${model.fromName} → ${model.toName}`, status: "baixando", detail: "Conectando ao catálogo Argos…", progress:0 }, ...tasks]);
-    setPage("Downloads");
+  const pendingDownloads = useRef(new Map<string, Promise<boolean>>());
+  function downloadModel(model: TranslationModel) {
+    const pending = pendingDownloads.current.get(model.id);
+    if (pending) return pending;
+    const request = installModel(model).finally(()=>pendingDownloads.current.delete(model.id));
+    pendingDownloads.current.set(model.id, request);
+    return request;
+  }
+
+  async function cancelDownload(task: DownloadTask) {
+    const mark = (cancelling: boolean) => setDownloads(tasks => tasks.map(item =>
+      item.id === task.id && item.status === "baixando" ? {...item, cancelling} : item));
+    mark(true);
     try {
-      await invoke("download_model", { modelId: model.id });
-      await refresh();
+      const accepted = await invoke<boolean>("cancel_model_download", {modelId:task.modelId, taskId:task.id});
+      if (!accepted) mark(false);
+    } catch (error) {
+      mark(false);
+      setToast(String(error));
+    }
+  }
+
+  function retryDownload(task: DownloadTask) {
+    const model = models.find(item => item.id === task.modelId);
+    if (!model || model.installed) {
+      setToast(model ? "Este modelo já está instalado." : "Modelo indisponível no catálogo.");
+      return;
+    }
+    void downloadModel(model);
+  }
+
+  async function installModel(model: TranslationModel) {
+    const id = crypto.randomUUID();
+    setDownloads(tasks => [{ id, modelId:model.id, name: `${model.fromName} → ${model.toName}`, status: "baixando", detail: "Conectando ao catálogo Argos…", progress:0 }, ...tasks.filter(t=>t.modelId!==model.id || t.status==="concluído")]);
+    try {
+      const installed = await invoke<boolean>("download_model", { modelId: model.id, taskId: id });
+      if (installed === false) {
+        setDownloads(tasks => tasks.map(task => task.id === id ? {...task, status:"cancelado", cancelling:false, detail:"Download cancelado."} : task));
+        return false;
+      }
       setDownloads(tasks => tasks.map(task => task.id === id ? {...task, status:"concluído", detail:"Modelo instalado e disponível para todos os jogos.", progress:100} : task));
       setToast(`Modelo ${model.fromName} → ${model.toName} instalado.`);
+      await refresh().catch(error=>setToast("Modelo instalado. Falha ao atualizar a lista: "+String(error)));
       return true;
     } catch (e) {
       setDownloads(tasks => tasks.map(task => task.id === id ? {...task, status:"erro", detail:String(e)} : task));
@@ -195,28 +302,54 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
     }
   }
 
+  const launching=useRef(new Set<string>());
   const launchGame = async (game: Game) => {
-    if (sessionRunning) {
-      setPage("Console");
-      if (sessionGame?.id !== game.id) setToast(`Já existe uma sessão ativa: ${sessionGame?.name}. Encerre o jogo antes de iniciar outro.`);
+    if(active.includes(game.id)){showConsole(game);return}
+    if (!game.targetLanguage && !isTestOnlyGame(game)) {
+      setSelectedGame(game);
+      setPage("Adicionar jogo");
       return;
     }
-    const unrealConfirmed=game.engine==="Unreal"&&!isTestOnlyGame(game);
-    if(unrealConfirmed && !await confirm("O SFTranslator instalará o UE4SS na pasta do jogo para traduzir textos UMG. A compatibilidade varia e o jogo pode fechar. Use apenas em jogos offline sem anticheat. Deseja testar?",{title:"Tradução Unreal experimental",kind:"warning",okLabel:"Testar tradução",cancelLabel:"Cancelar"}))return;
-    setSessionGame(game); setSessionLines([]); setSessionRunning(true); setPage("Console");
-    try { await invoke("launch_game", { gameId: game.id, unrealConfirmed }); await refresh(); }
-    catch (e) { setSessionRunning(false); setSessionLines([{kind:"error",text:String(e)}]); }
+    if(launching.current.has(game.id))return;
+    launching.current.add(game.id);
+    try{
+      const c=(await scan(game.id))[0];
+      if(!c)throw new Error("Jogo removido da biblioteca.");
+      if(c.error)throw new Error("Cache indisponível. "+c.error);
+      if(c.missing){setToast("Executável ausente. Use Localizar .exe na biblioteca ou nas notificações.");return}
+      const unrealConfirmed=game.engine==="Unreal"&&!isTestOnlyGame(game);
+      if(unrealConfirmed||c?.installable&&!c.ready){
+        const warning=unrealConfirmed?" O UE4SS modifica a pasta do jogo. Use apenas em jogos offline sem anticheat.":"";
+        const install=!c?.ready;
+        if (!await showNotice({
+          kind: "install", iconData: game.iconData,
+          title: install ? "Instalar tradução?" : "Iniciar com tradução UMG?",
+          message: install
+            ? `Os componentes de tradução não foram encontrados em “${game.name}”. O SFTranslator vai instalá-los antes de abrir o jogo.`
+            : `“${game.name}” será iniciado com tradução UMG.`,
+          detail: warning.trim(),
+          action: install ? "Instalar e iniciar" : "Iniciar",
+        })) return;
+      }
+      setTabs(prev=>({...prev,[game.id]:{game,running:true,lines:[]}}));showConsole(game);
+      try{await invoke("launch_game",{gameId:game.id,unrealConfirmed})}
+      catch(e){append(game.id,{kind:"error",text:String(e)},true);return}
+      await refresh();
+    }catch(e){setToast(String(e))}finally{launching.current.delete(game.id)}
   };
-  const stopGame = async () => {
-    try {
-      await invoke("stop_game_session");
-      setToast("Encerrando o jogo…");
-    } catch (e) { setToast(String(e)); }
+  const stopGame = async (game:Game) => {
+    try {await invoke("stop_game_session",{gameId:game.id});setToast("Encerrando "+game.name+"…")}
+    catch(e){setToast(String(e))}
   };
 
   const removeGame = async (game: Game) => {
     try {
       await invoke("remove_game", { gameId: game.id });
+      markSeen(game.id);
+      void saveCover(game.id).catch(()=>{});
+      localStorage.removeItem("sft-fav:"+game.id);
+      setTabs(prev=>{const next={...prev};delete next[game.id];return next});
+      if(sessionGame?.id===game.id)setSessionGame(Object.values(tabs).find(t=>t.game.id!==game.id)?.game);
       setSelectedGame(undefined);
       await refresh();
       setToast(`${game.name} foi removido da biblioteca.`);
@@ -229,13 +362,16 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
   };
 
   const clearGameCache = async (game: Game) => {
-    if (sessionRunning && sessionGame?.id === game.id) {
+    if (active.includes(game.id)) {
       setToast("Encerre o jogo antes de limpar o cache deste fluxo.");
       return;
     }
     const flow = `${game.sourceLanguage.toUpperCase()} → ${game.flowMode === "chain" ? "EN → " : ""}${game.targetLanguage.toUpperCase()}`;
-    if (!await confirm(`As traduções aprendidas para ${flow} serão removidas. Os modelos não serão apagados.`, { title: `Limpar cache de “${game.name}”?`, kind: "warning" })) return;
-    try { await invoke("clear_game_cache", { gameId: game.id }); setToast("Cache de tradução limpo para este fluxo."); }
+    if (!await showNotice({
+      kind: "delete", title: `Limpar cache de “${game.name}”?`, action: "Limpar cache",
+      message: `As traduções salvas para ${flow} serão removidas. Os modelos serão preservados.`,
+    })) return;
+    try { await invoke("clear_game_cache", { gameId: game.id }); await scan(); setToast("Cache de tradução limpo para este fluxo."); }
     catch (e) { setToast(String(e)); }
   };
 
@@ -281,8 +417,7 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
   const filtered = useMemo(() => games
     .filter(game => (filter === "Todos" || game.engine === filter) && game.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()))
     .sort((left, right) => {
-      if (sessionRunning && left.id === sessionGame?.id && right.id !== sessionGame?.id) return -1;
-      if (sessionRunning && right.id === sessionGame?.id && left.id !== sessionGame?.id) return 1;
+      if(active.includes(left.id)!==active.includes(right.id))return active.includes(left.id)?-1:1;
       if (librarySort.key === "name") {
         const compared = left.name.localeCompare(right.name, "pt-BR", { sensitivity: "base" });
         return (librarySort.direction === "asc" ? compared : -compared) || left.id.localeCompare(right.id);
@@ -293,7 +428,7 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
       if (!Number.isFinite(rightDate)) return -1;
       const compared = librarySort.direction === "desc" ? rightDate - leftDate : leftDate - rightDate;
       return compared || left.id.localeCompare(right.id);
-    }), [games, query, filter, librarySort, sessionRunning, sessionGame?.id]);
+    }), [games, query, filter, librarySort, active]);
 
   const openGameDetails = (game: Game) => {
     setSelectedGame(game);
@@ -307,47 +442,70 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
       ? "O executável será analisado antes de qualquer instalação na pasta do jogo."
       : page === "Modelos"
         ? `${installedModelCount} de ${models.length} fluxos do catálogo estão instalados.`
-        : page === "Downloads"
-          ? `${downloads.filter(task => task.status === "baixando").length} em andamento · ${downloads.filter(task => task.status === "concluído").length} concluídos nesta sessão.`
           : page === "Console"
-            ? sessionRunning ? sessionGame && isTestOnlyGame(sessionGame) ? "Jogo aberto para teste, sem tradução ativa." : "Preparação do motor, servidor local e tradução em execução." : "Sessão encerrada; o histórico permanece disponível."
+            ? !current ? "Nenhuma sessão aberta." : current.running ? sessionGame && isTestOnlyGame(sessionGame) ? "Jogo aberto para teste, sem tradução ativa." : "Preparação do motor, servidor local e tradução em execução." : "Sessão encerrada; o histórico permanece disponível."
             : page === "Métricas"
               ? "Palavras e resultados registrados em sessões de tradução monitoradas."
             : "SFTranslator monitora os componentes locais dos motores integrados.";
 
-  return <div className="shell"><VisualOutline value={visual}/>
+  return <div className="shell"><span className="theme-divider" aria-hidden="true"/><VisualOutline value={visual}/>
     {screenshotMode && <div className="screenshot-demo-label" aria-label="Dados demonstrativos">DEMONSTRAÇÃO · DADOS FICTÍCIOS</div>}
-    <AppTitlebar visual={visual} page={page} onNavigate={setPage} compact={isSidebarCompact} onAbout={()=>setAboutOpen(true)} health={health} version={updater.version} updateVersion={updater.info?.available ? updater.info.latest_version : undefined} onUpdate={() => updater.setOpen(true)} onMinimize={() => { void appWindow?.minimize(); }} onMaximize={() => { void appWindow?.toggleMaximize(); }} onClose={() => { void appWindow?.close(); }} onDrag={() => { void appWindow?.startDragging(); }}/>
+    {reporting&&<Feedback close={()=>report(false)} notify={setToast}/>}
+    <AppTitlebar downloads={<DownloadsMenu tasks={downloads} onCancel={cancelDownload} onRetry={retryDownload} onClearHistory={()=>setDownloads(tasks=>tasks.filter(task=>task.status==="baixando"))} onModels={()=>setPage("Modelos")}/>} notifications={<LibraryAlerts discovery={discovery && {
+      count: discovery.preview?.games.length ?? 0, folder: discovery.folder, error: discovery.error,
+      review: () => discovery.error ? requestScan(n=>n+1) : setScanFolder({folder:discovery.folder, initial:discovery.preview})
+    }} items={alerts} locate={locate} install={launchGame} recheck={async()=>{requestScan(n=>n+1);await recheck()}}/>} onReport={()=>report(true)} visual={visual} page={page} onNavigate={setPage} compact={isSidebarCompact} onAbout={()=>setAboutOpen(true)} health={health} version={updater.version} updateVersion={updater.info?.available ? updater.info.latest_version : undefined} onUpdate={() => updater.setOpen(true)} onMinimize={() => { void appWindow?.minimize(); }} onMaximize={() => { void appWindow?.toggleMaximize(); }} onClose={() => { void appWindow?.close(); }} onDrag={() => { void appWindow?.startDragging(); }}/>
     <div className={`workspace ${isResizingSidebar ? "workspace-resizing" : ""}`}>
       <AppSidebar visual={visual} sidebarRef={sidebarRef} width={sidebarWidth} compact={isSidebarCompact} page={page} setPage={setPage} gamesCount={games.length} installedModelCount={installedModelCount} sessionRunning={sessionRunning} sessionGame={sessionGame} aboutOpen={aboutOpen} aboutButtonRef={aboutButtonRef} onAbout={() => setAboutOpen(true)} onResize={startSidebarResize} onToggleWidth={toggleSidebarWidth}/>
       <main>
         {page === "Biblioteca" && (selectedGame
-          ? <GameDetails game={selectedGame} models={models} experimentalEnabled={settings.enableExperimentalChainedFlow} onBack={() => setSelectedGame(undefined)} onRemove={() => setGamePendingDeletion(selectedGame)} onSave={configureGame} onOpenCache={() => openGameCache(selectedGame)} onClearCache={() => clearGameCache(selectedGame)}/>
-          : <LibraryPage games={filtered} hasGames={games.length > 0} engineNames={health.filter(item=>item.sourceFound&&item.runtimeFound).map(item=>item.engine)} engineAvailability={Object.fromEntries(health.map(item=>[item.engine,item.sourceFound&&item.runtimeFound]))} filter={filter} setFilter={setFilter} sort={librarySort} setSort={changeLibrarySort} view={libraryView} onViewChange={changeLibraryView} query={query} setQuery={setQuery} onAddGame={() => beginAddGame()} onSelect={setSelectedGame} onLaunch={launchGame} onStop={stopGame} onDelete={setGamePendingDeletion} activeGameId={sessionRunning ? sessionGame?.id : undefined} onConsole={() => setPage("Console")}/>)}
+          ? <GameDetails game={selectedGame} models={models} experimentalEnabled={settings.enableExperimentalChainedFlow} onBack={() => setSelectedGame(undefined)} onRemove={() => removeGame(selectedGame)} onSave={configureGame} onOpenCache={() => openGameCache(selectedGame)} onClearCache={() => clearGameCache(selectedGame)}/>
+          : <LibraryPage newIds={newIds} onSeen={markSeen} allGames={games} notify={setToast} missingIds={missingIds} onLocate={locate} games={filtered} hasGames={games.length > 0} engineNames={health.filter(item=>item.sourceFound&&item.runtimeFound).map(item=>item.engine)} engineAvailability={Object.fromEntries(health.map(item=>[item.engine,item.sourceFound&&item.runtimeFound]))} filter={filter} setFilter={setFilter} sort={librarySort} setSort={changeLibrarySort} view={libraryView} onViewChange={changeLibraryView} query={query} setQuery={setQuery} onScanFolder={chooseGamesFolder} onRescan={settings.autoScanFolder ? () => setScanFolder({folder:settings.autoScanFolder!,onlyNew:true}) : undefined} onAddGame={() => beginAddGame()} onSelect={setSelectedGame} onLaunch={launchGame} onStop={stopGame} onDelete={removeGame} activeGameIds={active} onConsole={showConsole}/>)}
         {page === "Adicionar jogo" && <Wizard existingGame={selectedGame} models={models} experimentalEnabled={settings.enableExperimentalChainedFlow} onSave={configureGame}/>}
-        {page === "Modelos" && <Models models={models} games={games} onOpenGame={openGameDetails} onDelete={deleteModel} onDownload={downloadModel}/>} 
-        {page === "Downloads" && <DownloadsPage tasks={downloads}/>} 
-        {page === "Console" && sessionGame && (
-          <SessionPage onFixApplied={updated=>{
+        {page === "Modelos" && <Models downloading={downloads.filter(t=>t.status==="baixando").map(t=>t.modelId)} models={models} games={games} onOpenGame={openGameDetails} onDelete={deleteModel} onDownload={downloadModel}/>}
+        {page==="Cache"&&<Cache games={games} checks={checks} active={active} open={openGameCache} clear={clearGameCache} locate={locate} launch={launchGame}/>}
+        {page==="Console"&&<SessionTabs tabs={Object.values(tabs)} selected={sessionGame?.id} select={showConsole} games={games.filter(g=>!missingIds.has(g.id))} launch={launchGame} close={id=>{
+          if(tabs[id]?.running)return;
+          setTabs(old=>{const next={...old};delete next[id];return next});
+          if(sessionGame?.id===id)setSessionGame(Object.values(tabs).find(t=>t.game.id!==id)?.game);
+        }}/>}
+        {page === "Console" && sessionGame && current && (
+          <SessionPage key={sessionGame.id} dismissedDiagnosis={current.dismissedDiagnosis}
+            onDismissDiagnosis={line=>setTabs(old=>{
+              const id=sessionGame.id;
+              return old[id]?{...old,[id]:{...old[id],dismissedDiagnosis:line}}:old;
+            })}
+            onFixApplied={updated=>{
+            setTabs(old=>({...old,[updated.id]:{...old[updated.id],game:updated}}));
             setGames(list=>list.map(g=>g.id===updated.id?updated:g));
             setSessionGame(current=>current?.id===updated.id?updated:current);
-          }} game={sessionGame} lines={sessionLines} running={sessionRunning} onBack={() => setPage("Biblioteca")} onRestart={() => launchGame(sessionGame)} onStop={stopGame}/>
+          }} game={sessionGame} lines={current.lines} running={current.running} onRestart={() => launchGame(sessionGame)} onStop={()=>stopGame(sessionGame)}/>
         )}
-        {page === "Console" && !sessionGame && <EmptyPage icon={Terminal} title="Console" text="Inicie um jogo pela biblioteca para acompanhar a instalação e a tradução. O histórico da última sessão fica disponível aqui enquanto o aplicativo estiver aberto."/>}
-        {page === "Diagnósticos" && <Diagnostics health={health} onAddRpgMaker={() => beginAddGame("RPG Maker")} onAddUnreal={() => beginAddGame("Unreal")}/>}
-        {page === "Configurações" && <SettingsPage settings={settings} onChange={updateSettings} updates={<UpdateSettingsRow updater={updater}/>} onError={setToast}/>}
-        {page === "Métricas" && <MetricsPage/>}
-        <footer className="context-bar"><span><Activity size={14}/>{contextText}</span><b>{sessionRunning ? "Sessão ativa" : "Pronto"}</b></footer>
+        {page === "Console" && !sessionGame && <div className="session-page console-welcome"><section className="terminal">
+          <div className="terminal-head"><span>Saída do tradutor</span><span>Aguardando sessão</span></div>
+          <div className="terminal-output"><p><i>›</i>{games.length?"Escolha um jogo em Nova sessão para acompanhar a tradução.":"Adicione um jogo à biblioteca para iniciar uma sessão."}</p>
+          <p className="system"><i>›</i>Cada jogo terá sua própria aba com mensagens, traduções e erros.</p>
+            <div className="recent-sessions">{games.filter(g=>g.lastLaunch&&g.modelInstalled&&!missingIds.has(g.id)).sort((a,b)=>Date.parse(b.lastLaunch!)-Date.parse(a.lastLaunch!)).slice(0,4).map(g=><button key={g.id} onClick={()=>launchGame(g)} data-tip={"Iniciar "+g.name}>{g.iconData?<img src={g.iconData} alt=""/>:<Play size={16}/>}<span>{g.name}<small>Iniciar · {g.engine}</small></span></button>)}</div></div>
+        </section></div>}
+        {page === "Diagnósticos" && <Diagnostics health={health}/>}
+        {page === "Configurações" && <SettingsPage navigate={setPage} settings={settings} onChange={updateSettings} updates={<UpdateSettingsRow updater={updater}/>} onError={setToast}/>}
+        {page === "Métricas" && <MetricsPage games={games} demo={screenshotMode}/>}
+        <footer className="context-bar"><span><Activity size={14}/>{contextText}</span><b>{sessionRunning ? active.length===1?"1 sessão ativa":active.length+" sessões ativas" : "Pronto"}</b></footer>
       </main>
     </div>
-    {gamePendingDeletion && (
-      <DeleteGameModal game={gamePendingDeletion} onCancel={() => setGamePendingDeletion(undefined)} onConfirm={() => { const game = gamePendingDeletion; setGamePendingDeletion(undefined); removeGame(game); }}/>
-    )}
+
     {aboutOpen && <AboutModal
       version={updater.version}
       onClose={() => { setAboutOpen(false); aboutButtonRef.current?.focus(); }}
     />}
     {!screenshotMode && <ReleaseNotes version={updater.version}/>}<UpdateModal updater={updater} gameRunning={sessionRunning}/>
+    {scanFolder && <FolderImport {...scanFolder} onClose={() => setScanFolder(undefined)}
+      onImported={(added, skipped) => {
+        markImported(added);
+        setScanFolder(undefined);
+        setGames(current => [...current, ...added.filter(game => !current.some(g => g.id === game.id))]);
+        setToast(`Jogos adicionados: ${added.length}.${skipped ? " Ignorados por alteração ou duplicidade: " + skipped + "." : ""}`);
+      }}/>}
     {toast && <div className="toast" onClick={() => setToast(undefined)}>{toast}<X size={15}/></div>}
   </div>;
 }

@@ -5,6 +5,9 @@ mod engines;
 mod models;
 mod metrics;
 mod session;
+mod library;
+mod game_scan;
+mod feedback;
 mod game_report;
 mod unity_compat;
 mod updater;
@@ -36,6 +39,32 @@ fn set_tray_visible(app: &AppHandle, visible: bool) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
+// WebView2 can paint a system scrollbar corner behind the transparent
+// document. Only remove the renderer HWND's native bars, never the Tauri
+// resize border or scrollable HTML controls.
+#[cfg(windows)]
+fn hide_webview_scroll_corner(parent: *mut std::ffi::c_void) {
+    type Hwnd = *mut std::ffi::c_void;
+    #[link(name = "user32")]
+    extern "system" {
+        fn EnumChildWindows(hwnd: Hwnd, callback: unsafe extern "system" fn(Hwnd, isize) -> i32, data: isize) -> i32;
+        fn GetClassNameW(hwnd: Hwnd, name: *mut u16, size: i32) -> i32;
+        fn GetWindowLongW(hwnd: Hwnd, index: i32) -> i32;
+        fn ShowScrollBar(hwnd: Hwnd, bar: i32, show: i32) -> i32;
+    }
+    unsafe extern "system" fn visit(child: Hwnd, _: isize) -> i32 {
+        let mut name = [0u16; 64];
+        let len = GetClassNameW(child, name.as_mut_ptr(), name.len() as i32);
+        const SCROLL_STYLES: i32 = 0x0030_0000; // WS_HSCROLL | WS_VSCROLL
+        if len > 0 && name[..len as usize].iter().copied().eq("Chrome_RenderWidgetHostHWND".encode_utf16())
+            && GetWindowLongW(child, -16) & SCROLL_STYLES == SCROLL_STYLES {
+            ShowScrollBar(child, 3, 0); // SB_BOTH
+        }
+        1
+    }
+    unsafe { EnumChildWindows(parent, visit, 0); }
+}
+
 #[cfg(windows)]
 fn suppress_native_window_border(window: &tauri::WebviewWindow) {
     #[link(name = "dwmapi")]
@@ -49,6 +78,7 @@ fn suppress_native_window_border(window: &tauri::WebviewWindow) {
     }
 
     if let Ok(hwnd) = window.hwnd() {
+        hide_webview_scroll_corner(hwnd.0);
         // Windows 11: DWMWA_BORDER_COLOR = 34, DWMWA_COLOR_NONE = 0xFFFFFFFE.
         // Only the DWM outline is disabled; the webview's alpha corners remain.
         let color = 0xFFFF_FFFEu32;
@@ -109,17 +139,24 @@ struct AppSettings {
     enable_experimental_chained_flow: bool,
     #[serde(default)]
     enable_tray_mode: bool,
+    #[serde(default)]
+    auto_scan_folder: Option<String>,
+    #[serde(default)]
+    auto_scan_enabled: bool,
+    #[serde(default = "default_scan_seconds")]
+    auto_scan_seconds: u32,
     #[serde(default = "default_theme")]
     theme: String,
     #[serde(default)]
     appearance: ThemePreferences,
 }
 
+fn default_scan_seconds() -> u32 { 900 }
 fn default_theme() -> String { "amber".into() }
 
 impl Default for AppSettings {
     fn default() -> Self {
-        Self { enable_experimental_chained_flow: false, enable_tray_mode: false, theme: default_theme(), appearance: ThemePreferences::default() }
+        Self { enable_experimental_chained_flow: false, enable_tray_mode: false, auto_scan_folder: None, auto_scan_enabled: false, auto_scan_seconds: default_scan_seconds(), theme: default_theme(), appearance: ThemePreferences::default() }
     }
 }
 
@@ -332,6 +369,7 @@ fn integration_state(game: &Game) -> (bool, String) {
 
 #[tauri::command]
 fn list_games(app: AppHandle) -> Result<Vec<Game>, String> {
+    let _guard=library::DB.lock().unwrap();
     let mut games = load_games(&app)?;
     let installed = catalog::installed_packages(&models_directory(&app)?.join("argos-translate"));
     let mut changed = false;
@@ -394,6 +432,18 @@ fn list_games(app: AppHandle) -> Result<Vec<Game>, String> {
 
 #[tauri::command]
 fn add_game(app: AppHandle, executable_path: String, engine_hint: Option<String>) -> Result<Game, String> {
+    let game = prepare_game(executable_path, engine_hint)?;
+    let _guard = library::DB.lock().unwrap();
+    let mut games = load_games(&app)?;
+    if games.iter().any(|g| g.executable_path.eq_ignore_ascii_case(&game.executable_path)) {
+        return Err("Este jogo já está na biblioteca.".into());
+    }
+    games.push(game.clone());
+    save_games(&app, &games)?;
+    Ok(game)
+}
+
+fn prepare_game(executable_path: String, engine_hint: Option<String>) -> Result<Game, String> {
     let executable = PathBuf::from(&executable_path);
     let canonical = executable
         .canonicalize()
@@ -412,13 +462,6 @@ fn add_game(app: AppHandle, executable_path: String, engine_hint: Option<String>
     let suggested_rpg_maker_family = if engine == "RPG Maker" { detected_runtime.clone() } else { None };
     let runtime = if engine == "RPG Maker" { None } else { detected_runtime };
     let (detected_language, language_confidence) = inspect_language(&canonical, &engine);
-    let mut games = load_games(&app)?;
-    if games
-        .iter()
-        .any(|g| Path::new(&g.executable_path) == canonical)
-    {
-        return Err("Este jogo já está na biblioteca.".into());
-    }
     let game = Game {
         id: uuid::Uuid::new_v4().to_string(),
         name: canonical
@@ -459,8 +502,6 @@ fn add_game(app: AppHandle, executable_path: String, engine_hint: Option<String>
         }
     }
     game.integration_status = Some(integration_status);
-    games.push(game.clone());
-    save_games(&app, &games)?;
     Ok(game)
 }
 
@@ -486,6 +527,8 @@ fn extract_icon(_executable: &Path) -> Option<String> {
 
 #[tauri::command]
 fn remove_game(app: AppHandle, game_id: String) -> Result<(), String> {
+    if session::running(&game_id){return Err("Encerre este jogo primeiro.".into())}
+    let _guard=library::DB.lock().unwrap();
     let mut games = load_games(&app)?;
     let original_len = games.len();
     games.retain(|game| game.id != game_id);
@@ -497,7 +540,8 @@ fn remove_game(app: AppHandle, game_id: String) -> Result<(), String> {
 
 #[tauri::command]
 fn apply_unity_fix(app: AppHandle, game_id: String, mode: String) -> Result<Game, String> {
-    if session::game_is_running() { return Err("Aguarde o fim da sessão.".into()); }
+    if session::running(&game_id) { return Err("Aguarde o fim da sessão.".into()); }
+    let _guard=library::DB.lock().unwrap();
     let mut games = load_games(&app)?;
     let game = games.iter_mut().find(|g| g.id == game_id).ok_or("Jogo não encontrado.")?;
     if game.engine != "Unity" || game.runtime.as_deref() != Some("IL2CPP")
@@ -527,12 +571,14 @@ fn configure_game(
     rpg_maker_family: Option<String>,
     unity_compat: Option<String>,
 ) -> Result<Game, String> {
+    if session::running(&game_id){return Err("Encerre este jogo primeiro.".into())}
     if flow_mode != "direct" && flow_mode != "chain" {
         return Err("Modo de fluxo inválido.".into());
     }
     if flow_mode == "chain" && intermediate_language.as_deref() != Some("en") {
         return Err("O fluxo experimental usa inglês como idioma intermediário.".into());
     }
+    let _guard=library::DB.lock().unwrap();
     let mut games = load_games(&app)?;
     let game = games
         .iter_mut()
@@ -587,7 +633,9 @@ fn get_settings(app: AppHandle) -> Result<AppSettings, String> { load_settings(&
 
 #[tauri::command]
 fn update_settings(app: AppHandle, settings: AppSettings) -> Result<AppSettings, String> {
-    if !matches!(settings.theme.as_str(), "amber" | "ocean" | "violet" | "contrast" | "crimson" | "forest") {
+    let palettes: serde_json::Value = serde_json::from_str(include_str!("../../src/theme/palettes.json"))
+        .map_err(|_| "Catálogo de temas inválido.")?;
+    if palettes.get(settings.theme.as_str()).is_none() {
         return Err("Tema desconhecido.".into());
     }
     validate_appearance(&settings.appearance)?;
@@ -647,7 +695,7 @@ fn open_game_cache(app: AppHandle, game_id: String) -> Result<(), String> {
         .into_iter()
         .find(|game| game.id == game_id)
         .ok_or("Jogo não encontrado.")?;
-    let directory = game_cache_directory(&game)?;
+    let directory = library::prepare(&game)?;
     fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
     #[cfg(windows)]
     Command::new("explorer.exe")
@@ -682,11 +730,12 @@ fn open_game_folder(app: AppHandle, game_id: String) -> Result<(), String> {
 
 #[tauri::command]
 fn clear_game_cache(app: AppHandle, game_id: String) -> Result<(), String> {
+    let _guard=library::DB.lock().unwrap();
     let game = load_games(&app)?
         .into_iter()
         .find(|game| game.id == game_id)
         .ok_or("Jogo não encontrado.")?;
-    engines::by_name(&game.engine)?.clear_cache(&game)
+    library::clear(&game)
 }
 
 fn runtime_directory(app: &AppHandle) -> Result<PathBuf, String> {
@@ -717,6 +766,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            library::ROOT.set(app.path().app_data_dir()?.join("translations")).ok();
             themes::official_themes::restore_catalog(app.handle());
             let open = tauri::menu::MenuItem::with_id(app, "tray-open", "Abrir SFTranslator", true, None::<&str>)?;
             let quit = tauri::menu::MenuItem::with_id(app, "tray-quit", "Sair", true, None::<&str>)?;
@@ -765,9 +815,16 @@ pub fn run() {
             visual::set_visual_brand, fonts::import_custom_font, fonts::list_custom_fonts, fonts::read_custom_font,
             list_games,
             add_game,
+            game_scan::watch_games_folder,
+            game_scan::unwatch_games_folder,
+            game_scan::scan_games_folder,
+            game_scan::cancel_games_scan,
+            game_scan::import_scanned_games,
             remove_game,
             configure_game,
             apply_unity_fix,
+            library::check_library, library::relocate_game,
+            feedback::store_report, feedback::reports, feedback::export_reports, feedback::clear_reports,
             open_game_cache,
             open_game_folder,
             clear_game_cache,
@@ -788,6 +845,7 @@ pub fn run() {
             open_project_repository,
             models::delete_model,
             models::download_model,
+            models::cancel_model_download,
             session::launch_game,
             session::stop_game_session,
             engine_health,

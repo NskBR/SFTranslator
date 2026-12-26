@@ -137,7 +137,8 @@ class MonoEntrypointTests(unittest.TestCase):
 class SafetyTests(unittest.TestCase):
     def test_loader_profiles(self):
         for arch in ('x64', 'x86'):
-            for metadata, version, build in [(106, '6000.5.1f1', 793), (108, None, 794),
+            for metadata, version, build in [(39, '6000.4.11f1', 794), (39, '6000.3.1f1', 793),
+                                             (106, '6000.5.1f1', 793), (108, None, 794),
                                              (None, '6000.6.11f1', 794)]:
                 label, url, digest = uat._loader_manifest('IL2CPP', arch, metadata, version)['bepinex']
                 self.assertIn('be.' + str(build), label)
@@ -576,6 +577,7 @@ class SafetyTests(unittest.TestCase):
                 with open(ini, 'r', encoding='utf-8') as f:
                     content = f.read()
                 self.assertIn('Url=http://127.0.0.1:54321/translate', content)
+                self.assertNotIn('FallbackEndpoint=GoogleTranslateV2', content)
         finally:
             uat.GAME_DIR = old_game_dir
 

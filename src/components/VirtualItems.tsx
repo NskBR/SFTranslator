@@ -9,12 +9,12 @@ export function VirtualDownloadList<T extends {id:string}>({items,view,renderIte
  const [,refresh]=useState(0);
  const signature=useRef('');
  const columns=view==='grid'?Math.max(1,Math.floor((size.width+10)/300)):1;
- const gap=view==='grid'?10:8;
+ const gap=view==='grid'?10:6;
  const rows:Array<{key:string;items:T[];top:number;height:number}>=[];
  let total=0;
  for(let i=0;i<items.length;i+=columns){
   const group=items.slice(i,i+columns),key=group.map(item=>item.id).join('|');
-  const height=measurements.current.get(`${view}:${columns}:${key}`)??(view==='grid'?172:100);
+  const height=measurements.current.get(`${view}:${columns}:${key}`)??(view==='grid'?148:84);
   rows.push({key,items:group,top:total,height});total+=height+gap;
  }
  total=Math.max(0,total-gap);
@@ -30,7 +30,8 @@ export function VirtualDownloadList<T extends {id:string}>({items,view,renderIte
   const element=viewport.current;if(!element)return;
   const observe=new ResizeObserver(()=>{const width=element.clientWidth-parseFloat(getComputedStyle(element).paddingRight||'0');setSize(previous=>{
    if(previous.width===width&&previous.height===element.clientHeight)return previous;
-   if(previous.width!==width)measurements.current.clear();
+   // Keep measured heights across resizes. ResizeObserver only reports changed
+   // rows, and the measurement key already separates layouts and column counts.
    return {width,height:element.clientHeight};
   });});observe.observe(element);return()=>observe.disconnect();
  },[]);

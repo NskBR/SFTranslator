@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import socket
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -59,18 +60,37 @@ def main():
                             time.sleep(0.5)
                     else:
                         raise RuntimeError(f"{engine} startup timeout")
+                    started = time.perf_counter()
                     original = "こんにちは。お元気ですか？"
                     if engine == "renpy":
                         middle = translate(port, original, "ja", "en")
                         result = translate(port, middle, "en", "pb")
                     else:
                         result = translate(port, original, "ja", "pb")
+                    print(f"chain {engine}: {(time.perf_counter()-started)*1000:.1f} ms")
                     print(f"PASS {engine}: {original} -> {result}", flush=True)
+                    timings = []
+                    for sample in ("今日は晴れです。", "水をください。", "どこへ行きますか？"):
+                        start = time.perf_counter()
+                        if engine == "renpy":
+                            translate(port, translate(port, sample, "ja", "en"), "en", "pb")
+                        else:
+                            translate(port, sample, "ja", "pb")
+                        timings.append((time.perf_counter() - start) * 1000)
+                    print(f"warm chain {engine} median: {statistics.median(timings):.1f} ms")
                     if engine == "unity":
                         config.update(source_language="en", flow_mode="direct", intermediate_language=None)
                         (state / "unity_uat_config.json").write_text(json.dumps(config))
+                        started = time.perf_counter()
                         direct = translate(port, "Hello, how are you?", "en", "pb")
+                        print(f"direct: {(time.perf_counter()-started)*1000:.1f} ms")
                         print(f"PASS unity direct: {direct}", flush=True)
+                        timings = []
+                        for sample in ("It is sunny today.", "Please give me water.", "Where are you going?"):
+                            start = time.perf_counter()
+                            translate(port, sample, "en", "pb")
+                            timings.append((time.perf_counter() - start) * 1000)
+                        print(f"warm direct median: {statistics.median(timings):.1f} ms")
                         unicode_result = translate(port, "Hello 👋, café!", "en", "pb")
                         if "👋" not in unicode_result or "café" not in unicode_result.lower():
                             raise RuntimeError(f"Unicode was lost by the frozen runtime: {unicode_result!r}")

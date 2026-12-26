@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "SFTranslator",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "identifier": "com.uat.desktop",
   "build": {
     "beforeDevCommand": "bun run dev",
@@ -33,6 +33,11 @@
   "bundle": {
     "active": true,
     "targets": "nsis",
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/icon.ico"
+      }
+    },
     "resources": {
       "../engines/uat-unity/compat/LICENSE-XUnity.txt": "licenses/XUnity.txt",
       "resources/runtimes/": "runtimes/"

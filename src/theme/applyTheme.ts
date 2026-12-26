@@ -1,3 +1,5 @@
+import {themeImage} from "./themeImages";
+import {appearanceVisual} from "./visualSettings";
 import {applyVisual} from "./applyVisual";
 import { invoke } from "@tauri-apps/api/core";
 import type { AppSettings } from "../types";
@@ -12,7 +14,7 @@ const gradients: Record<string, [string, string]> = {
   ocean: ["#074c72", "#10334c"], cyberpunk: ["#672276", "#123c68"],
 };
 let latestRequest = 0;
-let cachedImage: { id: string; data: string } | null = null;
+let cachedImage: { id: string; url: string } | null = null;
 
 function rgba(color: string, opacity: number) {
   const parts = color.slice(1).match(/../g)!.map(part => parseInt(part, 16));
@@ -25,16 +27,19 @@ export async function applyTheme(settings: AppSettings): Promise<void> {
   const root = document.documentElement;
   const appearance = { ...defaultAppearance, ...settings.appearance };
   const baseTheme = themePresets.find(item => item.id === settings.theme) || themePresets[0];
+  const visual=appearanceVisual(appearance);
+  const preset=!appearance.localThemeId&&!appearance.officialThemeId&&!appearance.imageId&&!visual.background.enabled&&visual.skin!=="classic98"&&appearance.gradient==="none";
+  root.dataset.preset=preset?settings.theme:"";
   root.dataset.theme = settings.theme;
   root.dataset.animations = appearance.animations ? "on" : "off";
   root.dataset.animatedIcons = appearance.animatedIcons ? "on" : "off";
   root.dataset.iconStyle = appearance.iconStyle;
   root.dataset.gradient = appearance.gradient === "none" && !baseTheme.gradient ? "off" : "on";
-  const props = ["--disabled", "--ready", "--danger", "--status-warning", "--line-soft", "--line", "--bg", "--panel", "--surface", "--surface-2", "--ember", "--ember-strong", "--ember-soft", "--accent-rgb", "--theme-gradient", "--theme-wallpaper", "--theme-font", "--theme-card-radius", "--theme-nav-radius", "--theme-window-shape", "--text", "--text-2", "--muted", "--theme-wallpaper-dim", "--theme-panel-opacity"];
+  const props = ["--accent-fill","--disabled", "--ready", "--danger", "--status-warning", "--line-soft", "--line", "--bg", "--panel", "--surface", "--surface-2", "--ember", "--ember-strong", "--ember-soft", "--accent-rgb", "--theme-gradient", "--theme-wallpaper", "--theme-font", "--theme-card-radius", "--theme-nav-radius", "--theme-window-shape", "--text", "--text-2", "--muted", "--theme-wallpaper-dim", "--theme-panel-opacity"];
   props.forEach(prop => root.style.removeProperty(prop));
 
   let palette = {
-    accent: appearance.accent || baseTheme.accent, background: appearance.background || baseTheme.background,
+    accent: baseTheme.accent, background: appearance.background || baseTheme.background,
     panel: appearance.panel || baseTheme.panel, surface: appearance.surface || baseTheme.surface,
   };
   let imageId = appearance.imageId;
@@ -48,7 +53,7 @@ export async function applyTheme(settings: AppSettings): Promise<void> {
   root.dataset.officialPreset = "";
   root.dataset.officialTheme = "";
   root.dataset.windowShape = "off";
-  if (appearance.officialThemeId) {
+  if (appearance.officialThemeId && !hash(appearance.localThemeId)) {
     const official = officialPalette(appearance.officialThemeId);
     const group = officialGroupFor(appearance.officialThemeId);
     if (official && group) {
@@ -100,6 +105,7 @@ export async function applyTheme(settings: AppSettings): Promise<void> {
       }
     } catch { /* A package may have been removed between launches. */ }
   }
+  if (request !== latestRequest) return;
   if (hex(palette.background)) root.style.setProperty("--bg", palette.background);
   if (appearance.localThemeId || appearance.officialThemeId) {
     root.style.setProperty("--text", "#f3f4f6");
@@ -109,7 +115,11 @@ export async function applyTheme(settings: AppSettings): Promise<void> {
   if (hex(palette.panel)) root.style.setProperty("--panel", opacity < 1 ? rgba(palette.panel, opacity) : palette.panel);
   if (hex(palette.surface)) {
     root.style.setProperty("--surface", palette.surface);
-    root.style.setProperty("--surface-2", hex(palette.panel) ? palette.panel : palette.surface);
+    root.style.setProperty("--surface-2", preset?baseTheme.raised:hex(palette.panel) ? palette.panel : palette.surface);
+  }
+  if(preset&&baseTheme.accentStops.length>1){
+    strongColor=baseTheme.accentStops[1];
+    root.style.setProperty("--accent-fill",baseTheme.accentFill);
   }
   if (hex(palette.accent)) {
     root.style.setProperty("--ember", palette.accent);
@@ -117,7 +127,7 @@ export async function applyTheme(settings: AppSettings): Promise<void> {
     root.style.setProperty("--ember-soft", rgba(palette.accent, .14));
     root.style.setProperty("--accent-rgb", palette.accent.slice(1).match(/../g)!.map(part => parseInt(part, 16)).join(","));
   }
-  root.style.setProperty("--theme-font", appearance.font === "serif" ? 'Georgia, "Times New Roman", serif' : appearance.font === "mono" ? 'Consolas, "Cascadia Code", monospace' : localFont || '"Segoe UI", sans-serif');
+  root.style.setProperty("--theme-font", appearance.font === "serif" ? 'Georgia, "Times New Roman", serif' : appearance.font === "mono" ? 'Consolas, "Cascadia Code", monospace' : localFont || '"Inter", "Geist", "Segoe UI Variable Text", "Segoe UI", sans-serif');
   const gradient = gradients[appearance.gradient];
   if (gradient) root.style.setProperty("--theme-gradient", `linear-gradient(${Math.min(360, Math.max(0, appearance.gradientAngle))}deg, ${gradient[0]}, ${gradient[1]})`);
   else if (baseTheme.gradient) root.style.setProperty("--theme-gradient", baseTheme.gradient);
@@ -132,16 +142,25 @@ export async function applyTheme(settings: AppSettings): Promise<void> {
   }
   try { customStyle.textContent = compileCustomCss(appearance.customCss); }
   catch { customStyle.textContent = ""; }
+  if (cachedImage && cachedImage.id !== imageId) {
+    URL.revokeObjectURL(cachedImage.url);
+    cachedImage = null;
+  }
   if (hash(imageId) && "__TAURI_INTERNALS__" in window) {
     try {
-      const data = cachedImage?.id === imageId ? cachedImage.data : await invoke<string>("read_theme_image", { id: imageId });
-      if (request !== latestRequest) return;
-      if (data.startsWith("data:image/png;base64,") || data.startsWith("data:image/gif;base64,")) {
-        cachedImage = { id: imageId, data };
-        root.style.setProperty("--theme-wallpaper", `url("${data}")`);
-        root.dataset.wallpaper = "on";
+      if (!cachedImage) {
+        const blob = await themeImage(imageId);
+        if (request !== latestRequest) return;
+        cachedImage = { id: imageId, url: URL.createObjectURL(blob) };
       }
+      root.style.setProperty("--theme-wallpaper", 'url("' + cachedImage.url + '")');
+      root.dataset.wallpaper = "on";
     } catch { /* Missing image falls back to the selected palette. */ }
   }
-  if(request===latestRequest)await applyVisual(appearance.visual ?? { motion: appearance.animations });
+  if(request !== latestRequest)return;
+  if(preset&&settings.theme==="rgb-spectrum"){
+    visual.background={...visual.background,enabled:true,rgb:true,colors:[baseTheme.background]};
+    if(visual.accent.mode==="base"){visual.accent={...visual.accent,mode:"rgb"};visual.accentRgb=visual.rgb;}
+  }
+  await applyVisual({...visual,motion:appearance.animations && visual.motion});
 }

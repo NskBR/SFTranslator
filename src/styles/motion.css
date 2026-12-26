@@ -1,0 +1,208 @@
+/* The two transparent snapshots meet at the diagonal. Only the divider
+   snapshot carries the accent, clipped to the actual window geometry. */
+.theme-divider {
+  display: none;
+}
+html[data-theme-wipe] .shell > .theme-divider {
+  display: block;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  view-transition-name: theme-divider;
+}
+html[data-theme-wipe]::view-transition,
+html[data-theme-wipe]::view-transition-group(*),
+html[data-theme-wipe]::view-transition-image-pair(*),
+html[data-theme-wipe]::view-transition-old(*),
+html[data-theme-wipe]::view-transition-new(*) {
+  pointer-events: none;
+  animation: none;
+  mix-blend-mode: normal;
+}
+html[data-theme-wipe]::view-transition-group(theme-divider) {
+  z-index: 1;
+  overflow: hidden;
+  border-radius: var(--wipe-radius);
+  clip-path: var(--wipe-clip);
+}
+html[data-theme-wipe]::view-transition-old(theme-divider) {
+  display: none;
+}
+html[data-theme-wipe]::view-transition-old(root),
+html[data-theme-wipe]::view-transition-new(root),
+html[data-theme-wipe]::view-transition-new(theme-divider) {
+  animation: reveal-theme 570ms cubic-bezier(0.45, 0, 0.18, 1) both;
+}
+html[data-theme-wipe]::view-transition-old(root) {
+  animation-name: retire-theme;
+}
+html[data-theme-wipe]::view-transition-new(theme-divider) {
+  background: var(--ember);
+  animation-name: sweep-divider;
+}
+html[data-theme-wipe] * {
+  transition: none !important;
+}
+@keyframes reveal-theme {
+  from {
+    clip-path: polygon(0 0, -4px 0, calc(-28vh - 4px) 100%, 0 100%);
+  }
+  to {
+    clip-path: polygon(
+      0 0,
+      calc(100% + 28vh + 4px) 0,
+      calc(100% + 4px) 100%,
+      0 100%
+    );
+  }
+}
+@keyframes retire-theme {
+  from {
+    clip-path: polygon(-4px 0, 100% 0, 100% 100%, calc(-28vh - 4px) 100%);
+  }
+  to {
+    clip-path: polygon(calc(100% + 28vh + 4px) 0, 100% 0, 100% 100%, calc(100% + 4px) 100%);
+  }
+}
+@keyframes sweep-divider {
+  from {
+    clip-path: polygon(-5.5px 0, -2.5px 0, calc(-28vh - 2.5px) 100%, calc(-28vh - 5.5px) 100%);
+  }
+  to {
+    clip-path: polygon(calc(100% + 28vh + 2.5px) 0, calc(100% + 28vh + 5.5px) 0, calc(100% + 5.5px) 100%, calc(100% + 2.5px) 100%);
+  }
+}
+@keyframes workspace-enter {
+  from {
+    opacity: 0;
+    translate: 0 7px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes surface-enter {
+  from {
+    opacity: 0;
+    scale: 0.978;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+@keyframes tab-enter {
+  from {
+    opacity: 0;
+    translate: 8px 0;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes veil-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-animations="on"] {
+    --ease-ui: cubic-bezier(0.2, 0.78, 0.22, 1);
+    & .workspace main > :is(.page, .session-page, .translator-metrics) {
+      animation: workspace-enter 215ms var(--ease-ui);
+    }
+    &
+      :is(
+        .preferences .settings-content,
+        .config-sheet,
+        .pair-games,
+        .model-rows,
+        .session-tab,
+        .release-settings details[open] > p
+      ) {
+      animation: tab-enter 180ms var(--ease-ui);
+    }
+    &
+      :is(
+        .preferences .appearance-settings > .settings-panel,
+        .preferences .appearance-settings > .visual-categories
+      ) {
+      animation: workspace-enter 195ms var(--ease-ui);
+    }
+    &
+      :is(
+        dialog[open],
+        .modal-backdrop > section,
+        .choice-popup,
+        .library-alerts,
+        .app-tooltip,
+        .toast,
+        .visual-editor
+      ) {
+      animation: surface-enter 165ms var(--ease-ui);
+    }
+    & dialog[open]::backdrop,
+    & .modal-backdrop {
+      animation: veil-enter 155ms ease-out;
+    }
+    & .choice-popup {
+      transform-origin: top center;
+    }
+    &
+      :is(
+        .preference-tabs,
+        .appearance-nav,
+        .compact-switch,
+        .engine-filters,
+        .pref-links,
+        .quick-pairs,
+        .row-actions,
+        .choice-items,
+        .session-rail
+      )
+      button {
+      transition:
+        color 140ms,
+        background-color 150ms,
+        box-shadow 150ms,
+        scale 140ms var(--ease-ui);
+    }
+    &
+      :is(
+        .model-card,
+        .settings-panel,
+        .game-card,
+        .diagnostic-grid article,
+        aside nav button
+      ) {
+      transition:
+        background-color 175ms,
+        border-color 175ms,
+        box-shadow 175ms;
+    }
+    & :is(.preference-tabs, .appearance-nav, .pref-links) button:hover {
+      background-color: color-mix(in srgb, var(--ember) 9%, var(--surface));
+    }
+    & button:enabled:active:not(.window-actions button) {
+      scale: 0.975;
+    }
+    &
+      :is(
+        .switch i,
+        .pair-users svg,
+        .compact-switch button,
+        .quick-pairs button,
+        .switch
+      ) {
+      transition:
+        transform 185ms var(--ease-ui),
+        background-color 160ms,
+        color 160ms;
+    }
+  }
+}

@@ -68,7 +68,7 @@ pub(crate) fn copy_legacy_models(source: &Path, destination: &Path) -> Result<()
     copy_hook_tree(source, destination)
 }
 
-fn install_hook(engine_root: &Path, game: &Game, app: &AppHandle) -> Result<(), String> {
+fn install_hook(port:u16,engine_root: &Path, game: &Game, app: &AppHandle) -> Result<(), String> {
     let root = game_root(game)?;
     session_log(
         app,
@@ -96,43 +96,18 @@ fn install_hook(engine_root: &Path, game: &Game, app: &AppHandle) -> Result<(), 
         .unwrap_or_else(|| serde_json::json!({}));
     config["provider"] = serde_json::json!("local");
     config["show_console"] = serde_json::json!(false);
-    let flow_is_unchanged = config["source_language"].as_str()
-        == Some(game.source_language.as_str())
-        && config["target_language"].as_str() == Some(game.target_language.as_str());
     config["source_language"] = serde_json::json!(game.source_language);
     config["target_language"] = serde_json::json!(game.target_language);
     config["flow_mode"] = serde_json::json!(game.flow_mode);
     config["intermediate_language"] = serde_json::json!(game.intermediate_language);
     let cache_pair = renpy_cache_pair(game);
-    fs::create_dir_all(root.join("uat/caches")).map_err(|error| error.to_string())?;
-    if flow_is_unchanged {
-        for (config_key, legacy_name, new_name) in [
-            (
-                "cache_file",
-                "uat_cache.json",
-                format!("uat_cache_{cache_pair}.json"),
-            ),
-            (
-                "words_file",
-                "uat_words.json",
-                format!("uat_words_{cache_pair}.json"),
-            ),
-        ] {
-            if config[config_key].as_str() == Some(legacy_name) {
-                let legacy_path = root.join("uat").join(legacy_name);
-                let new_path = root.join("uat/caches").join(new_name);
-                if legacy_path.is_file() && !new_path.exists() {
-                    fs::rename(legacy_path, new_path).map_err(|error| error.to_string())?;
-                }
-            }
-        }
-    }
-    config["cache_file"] = serde_json::json!(format!("caches/uat_cache_{cache_pair}.json"));
-    config["words_file"] = serde_json::json!(format!("caches/uat_words_{cache_pair}.json"));
+    let storage=crate::library::prepare(game)?;
+    config["cache_file"] = serde_json::json!(storage.join(format!("uat_cache_{cache_pair}.json")));
+    config["words_file"] = serde_json::json!(storage.join(format!("uat_words_{cache_pair}.json")));
     if !config["local"].is_object() {
         config["local"] = serde_json::json!({});
     }
-    config["local"]["endpoint"] = serde_json::json!("http://127.0.0.1:5000/translate");
+    config["local"]["endpoint"] = serde_json::json!(format!("http://127.0.0.1:{port}/translate"));
     fs::write(
         &config_path,
         serde_json::to_vec_pretty(&config).map_err(|error| error.to_string())?,
@@ -182,20 +157,6 @@ impl EngineAdapter for Renpy {
         Ok(game_root(game)?.join("uat/caches"))
     }
 
-    fn clear_cache(&self, game: &Game) -> Result<(), String> {
-        let directory = self.cache_directory(game)?;
-        let pair = renpy_cache_pair(game);
-        for file in [
-            directory.join(format!("uat_cache_{pair}.json")),
-            directory.join(format!("uat_words_{pair}.json")),
-        ] {
-            if file.is_file() {
-                fs::remove_file(file).map_err(|error| error.to_string())?;
-            }
-        }
-        Ok(())
-    }
-
     fn start_session(
         &self,
         app: &AppHandle,
@@ -212,7 +173,8 @@ impl EngineAdapter for Renpy {
             ));
         }
         let root = game_root(game)?;
-        install_hook(&engine_root, game, app)?;
+        let port=crate::session::port()?;
+        install_hook(port,&engine_root, game, app)?;
         update_integration_record(app, &game.id);
         let mut server = Command::new(&launcher);
         server
@@ -226,7 +188,7 @@ impl EngineAdapter for Renpy {
             tail_translation_log(app.clone(), root.join("uat/UAlogs/uat_log.txt"), stop_tail);
         Ok(EngineSession {
             server: Some(server),
-            port: Some(5000),
+            port: Some(port),
             log_tail: Some(log_tail),
             marker: Some(root.join("uat/uat_session.active")),
         })

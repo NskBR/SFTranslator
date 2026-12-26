@@ -358,8 +358,11 @@ def _quarantine_incomplete_pair(src, tgt):
         _refresh_argos()
     return moved
 
+_session_pairs = {}
+
 def _refresh_argos():
     '''Força recarregar a lista de idiomas instalados no argostranslate.'''
+    _session_pairs.clear()
     try:
         _atranslate.installed_languages = _atranslate.get_installed_languages()
     except Exception:
@@ -536,15 +539,21 @@ def _ensure_pair_loaded(src, tgt):
 
 def _translate_pair(text, source, target):
     """Traduz um par Argos já selecionado; informa se a etapa foi concluída."""
-    if not _ensure_pair_loaded(source, target):
-        _log('[translate] modelo ausente: {} -> {}'.format(source, target))
-        return False, text
-    _refresh_argos()
-    langs = {language.code: language for language in _atranslate.get_installed_languages()}
-    translation = langs.get(source).get_translation(langs.get(target)) if langs.get(source) and langs.get(target) else None
+    # The managed server runs for one game. Reuse the exact same model per pair.
+    managed = os.environ.get("SFTRANSLATOR_UNITY_SESSION") == "1"
+    key = (source, target)
+    translation = _session_pairs.get(key) if managed else None
     if translation is None:
-        _log('[translate] par indisponível: {} -> {}'.format(source, target))
-        return False, text
+        if not _ensure_pair_loaded(source, target):
+            _log('[translate] modelo ausente: {} -> {}'.format(source, target))
+            return False, text
+        langs = {language.code: language for language in _atranslate.get_installed_languages()}
+        translation = langs[source].get_translation(langs[target]) if source in langs and target in langs else None
+        if translation is None:
+            _log('[translate] par indisponível: {} -> {}'.format(source, target))
+            return False, text
+        if managed:
+            _session_pairs[key] = translation
     return True, translation.translate(text)
 
 def translate_text(text, from_code, to_code):
@@ -742,6 +751,11 @@ def stop_server():
 def _run_server_forever():
     '''Modo __server__: sobe e fica de pe (para build exe / isolado).'''
     start_server()
+    if os.environ.get("SFTRANSLATOR_UNITY_SESSION") == "1":
+        cfg = load_config()
+        source = cfg.get("source_language", "en")
+        example = "おはようございます。" if source == "ja" else "Good morning."
+        translate_text(example, source, cfg.get("target_language", "pb"))
     _log('Modo servidor. Ctrl+C para parar. Porta {}.'.format(server_port()))
     try:
         while True:
@@ -1198,7 +1212,9 @@ _BE793_LIB = 'dd3bd5417cac3fd203b906a90dbae6719136e61f43c2b4eed55f56242bb10a14'
 def _requires_794(metadata, unity_version):
     import re
     match = re.match(r'^(\d+)\.(\d+)', unity_version or '')
-    return (metadata or 0) > 106 or bool(match and tuple(map(int, match.groups())) >= (6000, 6))
+    # 793 generates duplicate <>O types on 6000.4 / v39 (UnityEngine.CoreModule).
+    version = tuple(map(int, match.groups())) if match else (0, 0)
+    return (metadata or 0) > 106 or version >= (6000, 6) or (metadata == 39 and version == (6000, 4))
 
 def _loader_manifest(runtime, architecture, metadata, unity_version):
     base = DEPENDENCIES[runtime, architecture]
@@ -1328,7 +1344,11 @@ def patch_autotranslator_ini(src, tgt):
     content = _set_ini(content, 'General', 'Language', _config_code(_argos_code(tgt)))
     content = _set_ini(content, 'General', 'FromLanguage', _config_code(_argos_code(src)))
     content = _set_ini(content, 'Service', 'Endpoint', 'CustomTranslate')
-    content = _set_ini(content, 'Service', 'FallbackEndpoint', 'GoogleTranslateV2')
+    if _argos_code(tgt) == 'pb':
+        # The bundled Google fallback rejects pt-BR. Preserve other user-selected services.
+        content = _re.sub(r'(?im)^([ \t]*FallbackEndpoint[ \t]*=)[ \t]*GoogleTranslateV2[ \t]*(?=\r?$)', r'\1', content)
+    else:
+        content = _set_ini(content, 'Service', 'FallbackEndpoint', 'GoogleTranslateV2')
     content = _set_ini(content, 'Custom', 'Url', 'http://127.0.0.1:{}/translate'.format(server_port()))
     cfg = load_config()
     flow = [_argos_code(src)]

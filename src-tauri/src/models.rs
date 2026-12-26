@@ -1,8 +1,11 @@
 use crate::{catalog, engines, load_games, required_model_ids, save_games, TranslationModel};
 use std::{
+    collections::HashMap,
     fs,
-    io::Read,
+    future::{poll_fn, Future},
     path::{Path, PathBuf},
+    sync::{LazyLock, Mutex},
+    task::Poll,
 };
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -85,9 +88,107 @@ pub(crate) fn delete_model(app: AppHandle, model_id: String) -> Result<(), Strin
     save_games(&app, &games)
 }
 
+struct Transfer {
+    id: String,
+    cancel: Option<tauri::async_runtime::Sender<()>>,
+}
+
+static TRANSFERS: LazyLock<Mutex<HashMap<String, Transfer>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+struct DownloadGuard(String);
+impl Drop for DownloadGuard {
+    fn drop(&mut self) {
+        TRANSFERS.lock().unwrap().remove(&self.0);
+    }
+}
+
 #[tauri::command]
-pub(crate) fn download_model(app: AppHandle, model_id: String) -> Result<(), String> {
-    let models_root = models_directory(&app)?.join("argos-translate");
+pub(crate) fn cancel_model_download(model_id: String, task_id: String) -> bool {
+    let mut transfers = TRANSFERS.lock().unwrap();
+    let Some(task) = transfers
+        .get_mut(&model_id)
+        .filter(|task| task.id == task_id)
+    else {
+        return false;
+    };
+    task.cancel
+        .take()
+        .is_some_and(|sender| sender.try_send(()).is_ok())
+}
+
+#[tauri::command]
+pub(crate) async fn download_model(
+    app: AppHandle,
+    model_id: String,
+    task_id: String,
+) -> Result<bool, String> {
+    let (sender, receiver) = tauri::async_runtime::channel(1);
+    {
+        let mut transfers = TRANSFERS.lock().unwrap();
+        if transfers.contains_key(&model_id) {
+            return Err("Este modelo já está sendo baixado.".into());
+        }
+        transfers.insert(
+            model_id.clone(),
+            Transfer {
+                id: task_id.clone(),
+                cancel: Some(sender),
+            },
+        );
+    }
+    let _guard = DownloadGuard(model_id.clone());
+    let result = cancellable(receiver, fetch_package(&app, &model_id, &task_id)).await;
+    // The same lock orders a last-moment cancel against the start of installation.
+    if TRANSFERS
+        .lock()
+        .unwrap()
+        .get_mut(&model_id)
+        .unwrap()
+        .cancel
+        .take()
+        .is_none()
+    {
+        return Ok(false);
+    }
+    let Some(result) = result else {
+        return Ok(false);
+    };
+    let (models_root, version, bytes) = result?;
+    app.emit(
+        "model-download-progress",
+        serde_json::json!({"taskId": task_id,"modelId":model_id,"progress":100}),
+    )
+    .ok();
+    tauri::async_runtime::spawn_blocking(move || {
+        install_package(models_root, model_id, version, bytes)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    Ok(true)
+}
+
+// Dropping the HTTP future also cancels a stalled connection or body read.
+async fn cancellable<T>(
+    mut receiver: tauri::async_runtime::Receiver<()>,
+    request: impl Future<Output = T>,
+) -> Option<T> {
+    let mut download = std::pin::pin!(request);
+    poll_fn(|cx| {
+        if receiver.poll_recv(cx).is_ready() {
+            return Poll::Ready(None);
+        }
+        download.as_mut().poll(cx).map(Some)
+    })
+    .await
+}
+
+async fn fetch_package(
+    app: &AppHandle,
+    model_id: &str,
+    task_id: &str,
+) -> Result<(PathBuf, String, Vec<u8>), String> {
+    let models_root = models_directory(app)?.join("argos-translate");
     let catalog = catalog::load_catalog(&models_root);
     let package = catalog
         .iter()
@@ -108,8 +209,15 @@ pub(crate) fn download_model(app: AppHandle, model_id: String) -> Result<(), Str
                 .find(|link| link.starts_with("https://"))
         })
         .ok_or("Este pacote não possui uma fonte HTTPS compatível.")?;
-    let mut response =
-        reqwest::blocking::get(url).map_err(|e| format!("Falha no download: {e}"))?;
+    let mut response = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(20))
+        .read_timeout(std::time::Duration::from_secs(60))
+        .build()
+        .map_err(|e| e.to_string())?
+        .get(url)
+        .send()
+        .await
+        .map_err(|e| format!("Falha no download: {e}"))?;
     if !response.status().is_success() {
         return Err(format!(
             "Servidor Argos respondeu com {}.",
@@ -118,26 +226,48 @@ pub(crate) fn download_model(app: AppHandle, model_id: String) -> Result<(), Str
     }
     let total = response.content_length().unwrap_or(0);
     let mut bytes = Vec::new();
-    let mut buffer = [0u8; 64 * 1024];
-    loop {
-        let count = response
-            .read(&mut buffer)
-            .map_err(|e| format!("Download incompleto: {e}"))?;
-        if count == 0 {
-            break;
-        }
-        bytes.extend_from_slice(&buffer[..count]);
+    let mut last_progress = None;
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|e| format!("Download incompleto: {e}"))?
+    {
+        bytes.extend_from_slice(&chunk);
         let progress = if total > 0 {
             ((bytes.len() as u64 * 100) / total).min(99)
         } else {
             0
         };
+        if last_progress == Some(progress) {
+            continue;
+        }
+        last_progress = Some(progress);
         app.emit(
             "model-download-progress",
-            serde_json::json!({"modelId": model_id, "progress": progress}),
+            serde_json::json!({"taskId":task_id,"modelId": model_id, "progress": progress}),
         )
         .ok();
     }
+    let version = package["package_version"]
+        .as_str()
+        .unwrap_or("unknown")
+        .replace('.', "_");
+    Ok((models_root, version, bytes))
+}
+
+struct Staging(PathBuf);
+impl Drop for Staging {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn install_package(
+    models_root: PathBuf,
+    model_id: String,
+    version: String,
+    bytes: Vec<u8>,
+) -> Result<(), String> {
     let packages = models_root.join("packages");
     fs::create_dir_all(&packages).map_err(|e| e.to_string())?;
     let staging = packages.join(format!(".download-{model_id}"));
@@ -145,6 +275,7 @@ pub(crate) fn download_model(app: AppHandle, model_id: String) -> Result<(), Str
         fs::remove_dir_all(&staging).map_err(|e| e.to_string())?;
     }
     fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
+    let _cleanup = Staging(staging.clone());
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes))
         .map_err(|e| format!("Pacote Argos inválido: {e}"))?;
     for index in 0..archive.len() {
@@ -177,20 +308,14 @@ pub(crate) fn download_model(app: AppHandle, model_id: String) -> Result<(), Str
         })
     }
     let Some(package_root) = find_package_root(&staging) else {
-        fs::remove_dir_all(&staging).ok();
         return Err("O pacote baixado não contém metadata.json.".into());
     };
-    let version = package["package_version"]
-        .as_str()
-        .unwrap_or("unknown")
-        .replace('.', "_");
     let destination = packages.join(format!(
         "translate-{}-{}",
         model_id.replace('-', "_"),
         version
     ));
     if destination.exists() {
-        fs::remove_dir_all(&staging).ok();
         return Ok(());
     }
     if package_root == staging {
@@ -199,13 +324,7 @@ pub(crate) fn download_model(app: AppHandle, model_id: String) -> Result<(), Str
     } else {
         fs::rename(&package_root, &destination)
             .map_err(|e| format!("Falha ao instalar o modelo: {e}"))?;
-        fs::remove_dir_all(&staging).ok();
     }
-    app.emit(
-        "model-download-progress",
-        serde_json::json!({"modelId": model_id, "progress": 100}),
-    )
-    .ok();
     Ok(())
 }
 
@@ -255,4 +374,45 @@ pub(crate) fn list_models(app: AppHandle) -> Result<Vec<TranslationModel>, Strin
             })
         })
         .collect())
+}
+
+#[cfg(test)]
+mod download_tests {
+    use super::*;
+
+    #[test]
+    fn only_current_attempt_can_cancel_a_stalled_download() {
+        let id = uuid::Uuid::new_v4().to_string();
+        let _guard = DownloadGuard(id.clone());
+        let (sender, receiver) = tauri::async_runtime::channel(1);
+        TRANSFERS.lock().unwrap().insert(
+            id.clone(),
+            Transfer {
+                id: "current".into(),
+                cancel: Some(sender),
+            },
+        );
+        assert!(!cancel_model_download(id.clone(), "old".into()));
+        let mut started = false;
+        let result = tauri::async_runtime::block_on(cancellable(
+            receiver,
+            poll_fn(|_| {
+                assert!(!started);
+                started = true;
+                assert!(cancel_model_download(id.clone(), "current".into()));
+                Poll::<()>::Pending
+            }),
+        ));
+        assert!(started && result.is_none());
+        assert!(!cancel_model_download(id, "current".into()));
+    }
+
+    #[test]
+    fn invalid_package_leaves_no_partial_files() {
+        let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        assert!(install_package(root.clone(), "en-pb".into(), "1".into(), vec![0, 1]).is_err());
+        assert_eq!(std::fs::read_dir(root.join("packages")).unwrap().count(), 0);
+        std::fs::remove_dir(root.join("packages")).unwrap();
+        std::fs::remove_dir(root).unwrap();
+    }
 }

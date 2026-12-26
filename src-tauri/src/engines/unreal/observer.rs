@@ -13,7 +13,25 @@ use crate::{native_game_path, session::session_log, Game};
 use super::{bridge, detect};
 
 const MARKER: &str = ".sftranslator-observer";
-const VERSION: &str = "ue4ss-v3.0.1-1147-g919ffaca";
+const VERSION: &str = "ue4ss-v4.0.0";
+const LEGACY: &str = "ue4ss-v3.0.1-1147-g919ffaca";
+
+const UE59: &str = "ue4ss-v4.0.0-83-gbe802251";
+
+fn package(version: &str) -> &'static str {
+    match version { LEGACY => "unreal-legacy", UE59 => "unreal-59", _ => "unreal" }
+}
+
+// UE embeds the release branch in the UTF-16 Windows version resource.
+fn is_ue59(path: &Path) -> bool {
+    let Ok(mut file) = fs::File::open(path) else { return false };
+    let Ok(meta) = file.metadata() else { return false };
+    if file.seek(SeekFrom::Start(meta.len().saturating_sub(8 * 1024 * 1024))).is_err() { return false; }
+    let mut data = Vec::new();
+    let needle: Vec<u8> = "++UE5+Release-5.9-".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    file.take(8 * 1024 * 1024).read_to_end(&mut data).is_ok()
+        && data.windows(needle.len()).any(|part| part == needle)
+}
 
 const FILES: [&str; 6] = ["dwmapi.dll", "ue4ss/UE4SS.dll", "ue4ss/UE4SS-settings.ini",
         "ue4ss/LICENSE", "ue4ss/Mods/mods.txt", "ue4ss/Mods/mods.json"];
@@ -30,28 +48,40 @@ pub(super) fn installed(project: &Path) -> bool {
         && bin.join("ue4ss/Mods/SFTranslatorObserver/Scripts/main.lua").is_file()
 }
 
-fn install(selected: &Path, runtimes: &Path, log_path: &Path, bridge_path: &Path, translate: bool) -> Result<PathBuf, String> {
+fn install(selected: &Path, runtimes: &Path, log_path: &Path, bridge_path: &Path, translate: bool, en_pb: bool) -> Result<PathBuf, String> {
     let executable = native_game_path(selected);
     let project = detect::packaged_root(&executable).ok_or("Pacote Unreal não encontrado.")?;
     let project_name = project.file_name().and_then(|name| name.to_str()).unwrap_or("");
-    detect::shipping(&executable).ok_or("Pacote Unreal incompatível com a tradução UMG.")?;
+    let shipping = detect::shipping(&executable).ok_or("Pacote Unreal incompatível com a tradução UMG.")?;
     let bin = project.join("Binaries/Win64");
     if !bin.join(format!("{project_name}-Win64-Shipping.exe")).is_file() {
         return Err(format!("Binário Shipping do {project_name} não encontrado."));
     }
-    let source = runtimes.join("unreal");
+    let marker = bin.join(MARKER);
+    let expected = if marker.exists() {
+        match fs::read_to_string(&marker).map_err(|e| e.to_string())?.as_str() {
+            LEGACY => LEGACY,
+            VERSION => VERSION,
+            UE59 => UE59,
+            _ => return Err("Integração Unreal desconhecida. Instalação preservada.".into()),
+        }
+    } else if bin.join(".sftranslator-use-legacy").is_file() {
+        LEGACY
+    } else if is_ue59(&shipping) {
+        UE59
+    } else { VERSION };
+    let source = runtimes.join(package(expected));
+    if fs::read_to_string(source.join("version.txt")).as_deref().ok() != Some(expected) {
+        return Err("Pacote Unreal incompleto ou desatualizado. Execute scripts/stage-unreal-observer.py.".into());
+    }
     let files = FILES;
     for relative in files.iter().chain(std::iter::once(&"ue4ss/Mods/SFTranslatorObserver/Scripts/main.lua")) {
         if !source.join(relative).is_file() {
             return Err(format!("Observador Unreal ausente no aplicativo: {relative}. Execute npm run runtimes antes do build."));
         }
     }
-    let marker = bin.join(MARKER);
     if !marker.is_file() && (bin.join("dwmapi.dll").exists() || bin.join("ue4ss").exists()) {
         return Err("Já existe dwmapi.dll ou ue4ss no jogo. O SFTranslator não vai sobrescrever outra instalação.".into());
-    }
-    if marker.is_file() && fs::read_to_string(&marker).ok().as_deref() != Some(VERSION) {
-        return Err("Integração Unreal existente de outra versão; nenhum arquivo foi sobrescrito.".into());
     }
     let template = fs::read_to_string(source.join("ue4ss/Mods/SFTranslatorObserver/Scripts/main.lua"))
         .map_err(|error| error.to_string())?;
@@ -70,7 +100,7 @@ fn install(selected: &Path, runtimes: &Path, log_path: &Path, bridge_path: &Path
         return Err("O carregador do jogo foi alterado. Instalação preservada.".into());
     }
     // Mark ownership before copying so a failed installation can be retried safely.
-    fs::write(&marker, VERSION).map_err(|error| error.to_string())?;
+    fs::write(&marker, expected).map_err(|error| error.to_string())?;
     for relative in &files[1..] {
         let destination = bin.join(relative);
         if let Some(parent) = destination.parent() {
@@ -83,7 +113,7 @@ fn install(selected: &Path, runtimes: &Path, log_path: &Path, bridge_path: &Path
     if let Some(parent) = script_path.parent() {
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
-    fs::write(script_path, template.replace("OBSERVER_LOG_PATH", &lua_path)
+    fs::write(script_path, template.replace("OBSERVER_EN_PB", if en_pb { "true" } else { "false" }).replace("OBSERVER_LOG_PATH", &lua_path)
         .replace("OBSERVER_BRIDGE_PATH", &lua_bridge)
         .replace("OBSERVER_TRANSLATE_ENABLED", if translate { "true" } else { "false" })
         .replace("OBSERVER_PROFILE", match project_name { "WomanSimulator" => r#""woman""#, "CatIslandPetrichor" => r#""cat""#, _ => r#""generic""# }))
@@ -101,7 +131,7 @@ fn install(selected: &Path, runtimes: &Path, log_path: &Path, bridge_path: &Path
 }
 
 fn tail(app: AppHandle, path: PathBuf, stop: Arc<AtomicBool>, translate: bool) -> thread::JoinHandle<()> {
-    thread::spawn(move || {
+    crate::session::spawn_worker(move || {
         let mut offset = 0;
         let mut remainder = Vec::new();
         let mut captured = 0;
@@ -196,18 +226,19 @@ pub(super) fn start(app: &AppHandle, game: &Game, runtimes: &Path, port: Option<
             }
         }
     }
-    let project = install(Path::new(&game.executable_path), runtimes, &log_path, &bridge_path, port.is_some())?;
+    let project = install(Path::new(&game.executable_path), runtimes, &log_path, &bridge_path, port.is_some(), game.source_language == "en" && game.target_language == "pb")?;
     session_log(app, "system", format!(
         "Hook Unreal instalado em {}. {}",
         project.display(), if port.is_some() { "Diálogos e menus selecionados usarão o Argos local." }
             else { "Captura somente leitura para mapear os widgets deste jogo." }
     ));
     let proxy = project.join("Binaries/Win64/dwmapi.dll");
-    let source = runtimes.join("unreal/dwmapi.dll");
+    let active = fs::read_to_string(project.join("Binaries/Win64").join(MARKER)).map_err(|e| e.to_string())?;
+    let source = runtimes.join(package(&active)).join("dwmapi.dll");
     let report_app = app.clone();
     let log_thread = tail(app.clone(), log_path, stop.clone(), port.is_some());
     let bridge_thread = port.map(|port| bridge::start(app.clone(), game.clone(), bridge_path, port, stop));
-    Ok(thread::spawn(move || {
+    Ok(crate::session::spawn_worker(move || {
         log_thread.join().ok();
         if let (Ok(current),Ok(expected)) = (fs::read(&proxy),fs::read(&source)) {
             if current == expected {
@@ -239,7 +270,8 @@ fn generic_offline_installation_and_conflict() {
         fs::create_dir_all(dest.parent().unwrap()).unwrap();
         fs::write(dest,if *path==script {include_str!("../../../../engines/unreal/observer.lua")} else {"fixture"}).unwrap();
     }
-    let setup=||install(&exe,&runtime,&root.join("log"),&root.join("bridge"),true);
+    fs::write(runtime.join("unreal/version.txt"), VERSION).unwrap();
+    let setup=||install(&exe,&runtime,&root.join("log"),&root.join("bridge"),true,true);
     let proxy=bin.join("dwmapi.dll");
     fs::write(&proxy,b"foreign").unwrap();
     assert!(setup().is_err());
@@ -248,5 +280,11 @@ fn generic_offline_installation_and_conflict() {
     setup().unwrap();
     assert!(fs::read_to_string(bin.join(script)).unwrap().contains(r#"local profile = "generic""#));
     assert!(proxy.is_file());
+    assert_eq!(fs::read_to_string(bin.join(MARKER)).unwrap(), VERSION);
+    fs::rename(runtime.join("unreal"), runtime.join("unreal-legacy")).unwrap();
+    fs::write(runtime.join("unreal-legacy/version.txt"), LEGACY).unwrap();
+    fs::write(bin.join(MARKER), LEGACY).unwrap();
+    setup().unwrap();
+    assert_eq!(fs::read_to_string(bin.join(MARKER)).unwrap(), LEGACY);
     fs::remove_dir_all(root).unwrap();
 }

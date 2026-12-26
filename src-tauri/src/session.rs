@@ -1,6 +1,4 @@
-use crate::{
-    engines, integration_state, load_games, metrics, runtime_directory, save_games, Game,
-};
+use crate::{engines, integration_state, load_games, metrics, runtime_directory, save_games, Game};
 use std::{
     fs::{self, OpenOptions},
     io::{BufRead, BufReader, Read, Seek, SeekFrom},
@@ -15,21 +13,43 @@ use std::{
 };
 use tauri::{AppHandle, Emitter, Manager};
 
-static ACTIVE_GAME_PID: Mutex<Option<u32>> = Mutex::new(None);
-static ACTIVE_GAME_ID: Mutex<Option<String>> = Mutex::new(None);
-static STOP_REQUESTED: AtomicBool = AtomicBool::new(false);
-static ACTIVE_SESSION: AtomicBool = AtomicBool::new(false);
-
+#[derive(Default)]
+struct Control {
+    pid: Mutex<Option<u32>>,
+    stop: AtomicBool,
+}
+static ACTIVE: std::sync::LazyLock<Mutex<std::collections::HashMap<String, Arc<Control>>>> =
+    std::sync::LazyLock::new(Default::default);
+thread_local! { static CURRENT: std::cell::RefCell<String> = Default::default(); }
+pub(crate) fn spawn_worker<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> std::thread::JoinHandle<T> {
+    let id = CURRENT.with(|x| x.borrow().clone());
+    std::thread::spawn(move || {
+        CURRENT.with(|x| x.replace(id));
+        work()
+    })
+}
 pub(crate) fn game_is_running() -> bool {
-    ACTIVE_SESSION.load(Ordering::SeqCst)
+    !ACTIVE.lock().unwrap().is_empty()
+}
+pub(crate) fn running(id: &str) -> bool {
+    ACTIVE.lock().unwrap().contains_key(id)
+}
+pub(crate) fn port() -> Result<u16, String> {
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .and_then(|s| s.local_addr())
+        .map(|a| a.port())
+        .map_err(|e| e.to_string())
 }
 
 pub(crate) fn session_log(app: &AppHandle, kind: &str, text: impl Into<String>) {
     let text = text.into();
     if let Some(words) = metrics::word_marker(&text) {
-        if let Ok(guard) = ACTIVE_GAME_ID.lock() {
-            if let Some(game_id) = guard.as_deref() {
-                if let Err(error) = metrics::record_words(app, game_id, words) {
+        {
+            let game_id = CURRENT.with(|x| x.borrow().clone());
+            if !game_id.is_empty() {
+                if let Err(error) = metrics::record_words(app, &game_id, words) {
                     eprintln!("Falha ao registrar palavras traduzidas: {error}");
                 } else {
                     app.emit("metrics-updated", ()).ok();
@@ -40,7 +60,7 @@ pub(crate) fn session_log(app: &AppHandle, kind: &str, text: impl Into<String>) 
     }
     app.emit(
         "session-log",
-        serde_json::json!({"kind":kind,"text":text}),
+        serde_json::json!({"gameId":CURRENT.with(|x|x.borrow().clone()),"kind":kind,"text":text}),
     )
     .ok();
 }
@@ -69,7 +89,7 @@ pub(crate) fn spawn_streaming(
         .map_err(|error| format!("Falha ao iniciar {label}: {error}"))?;
     if let Some(stdout) = child.stdout.take() {
         let handle = app.clone();
-        std::thread::spawn(move || {
+        spawn_worker(move || {
             for line in BufReader::new(stdout).lines().map_while(Result::ok) {
                 session_log(&handle, "output", line);
             }
@@ -77,7 +97,7 @@ pub(crate) fn spawn_streaming(
     }
     if let Some(stderr) = child.stderr.take() {
         let handle = app.clone();
-        std::thread::spawn(move || {
+        spawn_worker(move || {
             for line in BufReader::new(stderr).lines().map_while(Result::ok) {
                 session_log(&handle, "error", line);
             }
@@ -108,7 +128,7 @@ pub(crate) fn tail_translation_log(
     path: PathBuf,
     stop: Arc<AtomicBool>,
 ) -> std::thread::JoinHandle<()> {
-    std::thread::spawn(move || {
+    spawn_worker(move || {
         let mut offset = fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
         while !stop.load(Ordering::Relaxed) {
             if let Ok(mut file) = OpenOptions::new().read(true).open(&path) {
@@ -196,6 +216,7 @@ fn wait_for_game_exit(
 }
 
 pub(crate) fn update_integration_record(app: &AppHandle, game_id: &str) {
+    let _guard = crate::library::DB.lock().unwrap();
     let Ok(mut games) = load_games(app) else {
         return;
     };
@@ -247,9 +268,19 @@ fn wait_for_local_server(
     }
 }
 
-fn run_game_session(app: AppHandle, game: Game, project: PathBuf) -> Result<i32, String> {
-    if game.engine == "RPG Maker" && game.language_confidence.unwrap_or(0.0) >= 0.9
-        && game.detected_language.as_deref().is_some_and(|detected| detected != game.source_language) {
+fn run_game_session(
+    app: AppHandle,
+    game: Game,
+    project: PathBuf,
+    control: Arc<Control>,
+) -> Result<i32, String> {
+    if game.engine == "RPG Maker"
+        && game.language_confidence.unwrap_or(0.0) >= 0.9
+        && game
+            .detected_language
+            .as_deref()
+            .is_some_and(|detected| detected != game.source_language)
+    {
         session_log(&app, "error", format!(
             "Idioma configurado {} difere do idioma {} detectado nos dados do jogo. Corrija o fluxo no editor; textos incompatíveis permanecerão originais.",
             game.source_language.to_uppercase(), game.detected_language.as_deref().unwrap_or("").to_uppercase()
@@ -263,9 +294,15 @@ fn run_game_session(app: AppHandle, game: Game, project: PathBuf) -> Result<i32,
         && game_root.join("nw.dll").is_file()
         && game_root.join("package.json").is_file()
     {
-        let profile = app.path().app_data_dir().map_err(|error| error.to_string())?
-            .join("rpgmaker").join("nw-profiles").join(&game.id);
-        fs::create_dir_all(&profile).map_err(|error| format!("Não foi possível criar o perfil NW.js isolado: {error}"))?;
+        let profile = app
+            .path()
+            .app_data_dir()
+            .map_err(|error| error.to_string())?
+            .join("rpgmaker")
+            .join("nw-profiles")
+            .join(&game.id);
+        fs::create_dir_all(&profile)
+            .map_err(|error| format!("Não foi possível criar o perfil NW.js isolado: {error}"))?;
         Some(profile)
     } else {
         None
@@ -273,7 +310,9 @@ fn run_game_session(app: AppHandle, game: Game, project: PathBuf) -> Result<i32,
     let compat = (game.engine == "Unity" && game.runtime.as_deref() == Some("IL2CPP"))
         .then(|| crate::unity_compat::Profile::new(game_root));
     if let Some(profile) = &compat {
-        profile.restore().map_err(|e| format!("Não foi possível restaurar o perfil anterior do XUnity: {e}"))?;
+        profile
+            .restore()
+            .map_err(|e| format!("Não foi possível restaurar o perfil anterior do XUnity: {e}"))?;
     }
     let stop_tail = Arc::new(AtomicBool::new(false));
     let engines::EngineSession {
@@ -289,7 +328,9 @@ fn run_game_session(app: AppHandle, game: Game, project: PathBuf) -> Result<i32,
             server_process.kill().ok();
             server_process.wait().ok();
             stop_tail.store(true, Ordering::Relaxed);
-            if let Some(tail) = log_tail { tail.join().ok(); }
+            if let Some(tail) = log_tail {
+                tail.join().ok();
+            }
             return Err(error);
         }
     }
@@ -304,27 +345,48 @@ fn run_game_session(app: AppHandle, game: Game, project: PathBuf) -> Result<i32,
         .env("SFTRANSLATOR_MANAGED_RUNTIME", "1");
     if let Some(profile) = nwjs_profile {
         command.arg(format!("--user-data-dir={}", profile.display()));
-        session_log(&app, "system", format!("Perfil NW.js isolado para {}: {}", game.name, profile.display()));
+        session_log(
+            &app,
+            "system",
+            format!(
+                "Perfil NW.js isolado para {}: {}",
+                game.name,
+                profile.display()
+            ),
+        );
     }
-    STOP_REQUESTED.store(false, Ordering::SeqCst);
+    control.stop.store(false, Ordering::SeqCst);
     let started = std::time::SystemTime::now();
     let mut profile_tag = None;
     let prepare = || -> Result<Option<String>, String> {
-        let Some(profile) = &compat else { return Ok(None) };
+        let Some(profile) = &compat else {
+            return Ok(None);
+        };
         let key = crate::unity_compat::key(&executable);
-        let mode = crate::unity_compat::launch_mode(game.unity_compat.as_deref().unwrap_or("standard"));
+        let mode =
+            crate::unity_compat::launch_mode(game.unity_compat.as_deref().unwrap_or("standard"));
         if mode == "scene" && !profile.scene_compatible(&executable) {
             return Err("A correção de troca de cena não é compatível com esta instalação. Escolha Padrão na configuração do jogo.".into());
         }
-        profile.apply(mode).map_err(|e|format!("Falha ao aplicar compatibilidade Unity: {e}"))?;
-        let reason = if mode == "standard" { "sem correções" } else { "seleção manual" };
+        profile
+            .apply(mode)
+            .map_err(|e| format!("Falha ao aplicar compatibilidade Unity: {e}"))?;
+        let reason = if mode == "standard" {
+            "sem correções"
+        } else {
+            "seleção manual"
+        };
         let label = match mode {
             "scene" => "troca de cena · sem varredura de texturas do XUnity 5.6.1",
             "minimal" => "mínimo, textos do TextMesh Pro não serão traduzidos",
             "reduced" => "reduzido, mantendo UGUI e TextMesh Pro",
             _ => "padrão",
         };
-        session_log(&app,"system",format!("Compatibilidade Unity · {label} ({reason})."));
+        session_log(
+            &app,
+            "system",
+            format!("Compatibilidade Unity · {label} ({reason})."),
+        );
         Ok(Some(format!("{key} · {mode}")))
     };
     let mut child = match prepare().and_then(|tag| {
@@ -344,13 +406,18 @@ fn run_game_session(app: AppHandle, game: Game, project: PathBuf) -> Result<i32,
             return Err(error);
         }
     };
-    *ACTIVE_GAME_PID
+    *control
+        .pid
         .lock()
         .map_err(|_| "Não foi possível registrar o processo do jogo.")? = Some(child.id());
     let mut observer = match adapter.start_observer(&app, &game, &project, child.id()) {
         Ok(observer) => observer,
         Err(error) => {
-            session_log(&app, "error", format!("Observador de tradução não iniciou: {error}"));
+            session_log(
+                &app,
+                "error",
+                format!("Observador de tradução não iniciou: {error}"),
+            );
             None
         }
     };
@@ -362,14 +429,18 @@ fn run_game_session(app: AppHandle, game: Game, project: PathBuf) -> Result<i32,
             fs::remove_file(data.join("rpgmaker").join(&game.id).join("ocr-capture.png")).ok();
         }
     }
-    if let Ok(mut pid) = ACTIVE_GAME_PID.lock() {
+    if let Ok(mut pid) = control.pid.lock() {
         *pid = None;
     }
-    session_log(&app, "system", if server.is_some() {
-        "Jogo encerrado. Finalizando o servidor local."
-    } else {
-        "Jogo encerrado. Teste de abertura finalizado."
-    });
+    session_log(
+        &app,
+        "system",
+        if server.is_some() {
+            "Jogo encerrado. Finalizando o servidor local."
+        } else {
+            "Jogo encerrado. Teste de abertura finalizado."
+        },
+    );
     if let Some(server_process) = server.as_mut() {
         server_process.kill().ok();
         server_process.wait().ok();
@@ -378,65 +449,135 @@ fn run_game_session(app: AppHandle, game: Game, project: PathBuf) -> Result<i32,
     if let Some(tail) = log_tail {
         tail.join().ok();
     }
-    if code != 0 && !STOP_REQUESTED.load(Ordering::SeqCst) {
+    if code != 0 && !control.stop.load(Ordering::SeqCst) {
         use crate::game_report;
         let now = chrono::Local::now();
         let pid = child.id();
-        let mut report = vec![format!("{} · {} · {} · PID {pid}", game.name, game.engine, now.format("%d/%m/%Y %H:%M:%S")),
-            format!("{} (0x{:08X})", game_report::describe(code as u32), code as u32)];
-        report.push(game_report::event(pid, &executable, started)
-            .unwrap_or_else(|| "Sem evento de falha correspondente no Windows.".into()));
+        let mut report = vec![
+            format!(
+                "{} · {} · {} · PID {pid}",
+                game.name,
+                game.engine,
+                now.format("%d/%m/%Y %H:%M:%S")
+            ),
+            format!(
+                "{} (0x{:08X})",
+                game_report::describe(code as u32),
+                code as u32
+            ),
+        ];
+        report.push(
+            game_report::event(pid, &executable, started)
+                .unwrap_or_else(|| "Sem evento de falha correspondente no Windows.".into()),
+        );
         if let Some(profile) = &compat {
-            let used = crate::unity_compat::launch_mode(game.unity_compat.as_deref().unwrap_or("standard"));
+            let used = crate::unity_compat::launch_mode(
+                game.unity_compat.as_deref().unwrap_or("standard"),
+            );
             if code as u32 == 0xc0000005 && crate::unity_compat::matches_fault(&report[2]) {
-                if let Some(mode) = crate::unity_compat::suggestion(&report[2], used, profile.scene_compatible(&executable)) {
+                if let Some(mode) = crate::unity_compat::suggestion(
+                    &report[2],
+                    used,
+                    profile.scene_compatible(&executable),
+                ) {
                     session_log(&app, "unity-fix", mode);
                 }
             }
         }
-        if let Some(tag) = profile_tag { report.push(tag); }
-        if game.engine == "Unity" { game_report::unity(&executable, started, &mut report); }
+        if let Some(tag) = profile_tag {
+            report.push(tag);
+        }
+        if game.engine == "Unity" {
+            game_report::unity(&executable, started, &mut report);
+        }
         if game.engine == "Unreal" {
             if let Ok(root) = app.path().app_data_dir() {
-                let summary = root.join("unreal-observer").join(format!("{}.summary",game.id));
-                if summary.metadata().and_then(|m|m.modified()).is_ok_and(|t|t>=started) {
-                    if let Ok(text) = fs::read_to_string(summary) { report.push(text); }
+                let summary = root
+                    .join("unreal-observer")
+                    .join(format!("{}.summary", game.id));
+                if summary
+                    .metadata()
+                    .and_then(|m| m.modified())
+                    .is_ok_and(|t| t >= started)
+                {
+                    if let Ok(text) = fs::read_to_string(summary) {
+                        report.push(text);
+                    }
                 }
             }
             game_report::unreal(game_root, started, &mut report);
         }
-        let saved = app.path().app_local_data_dir().map_err(|e|e.to_string()).and_then(|root| {
-            let dir = root.join("reports");
-            fs::create_dir_all(&dir).map_err(|e|e.to_string())?;
-            let file = dir.join(format!("{}-{pid}.log", now.format("%Y%m%d-%H%M%S")));
-            fs::write(&file, report.join("\n")).map_err(|e|e.to_string())?;
-            Ok(file)
-        });
-        session_log(&app, "diagnosis", format!("{} · {}",report[1],report[2]));
-        for line in report.iter().skip(3) { session_log(&app, "system", line.clone()); }
+        let saved = app
+            .path()
+            .app_local_data_dir()
+            .map_err(|e| e.to_string())
+            .and_then(|root| {
+                let dir = root.join("reports");
+                fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                let file = dir.join(format!("{}-{pid}.log", now.format("%Y%m%d-%H%M%S")));
+                fs::write(&file, report.join("\n")).map_err(|e| e.to_string())?;
+                Ok(file)
+            });
+        session_log(&app, "diagnosis", format!("{} · {}", report[1], report[2]));
+        for line in report.iter().skip(3) {
+            session_log(&app, "system", line.clone());
+        }
         match saved {
-            Ok(path) => session_log(&app, "report", format!("Relatório local: {}",path.display())),
-            Err(e) => session_log(&app,"error",format!("Não foi possível salvar o relatório: {e}")),
+            Ok(path) => session_log(
+                &app,
+                "report",
+                format!("Relatório local: {}", path.display()),
+            ),
+            Err(e) => session_log(
+                &app,
+                "error",
+                format!("Não foi possível salvar o relatório: {e}"),
+            ),
         }
     }
     if let Some(profile) = &compat {
         if let Err(e) = profile.restore() {
-            session_log(&app, "error", format!("Falha ao restaurar a configuração XUnity: {e}"));
+            session_log(
+                &app,
+                "error",
+                format!("Falha ao restaurar a configuração XUnity: {e}"),
+            );
         }
     }
     Ok(code)
 }
 
 #[tauri::command]
-pub(crate) fn launch_game(app: AppHandle, game_id: String, unreal_confirmed: Option<bool>) -> Result<(), String> {
+pub(crate) fn launch_game(
+    app: AppHandle,
+    game_id: String,
+    unreal_confirmed: Option<bool>,
+) -> Result<(), String> {
+    let _guard = crate::library::DB.lock().unwrap();
     let mut games = load_games(&app)?;
+    if let Some(selected) = games.iter().find(|g| g.id == game_id) {
+        let root = engines::by_name(&selected.engine)?.launch_path(selected);
+        if games.iter().any(|g| {
+            running(&g.id)
+                && engines::by_name(&g.engine)
+                    .is_ok_and(|a| a.launch_path(g).parent() == root.parent())
+        }) {
+            return Err("Já há uma sessão usando esta pasta de jogo.".into());
+        }
+    }
     let game = games
         .iter_mut()
         .find(|game| game.id == game_id)
         .ok_or("Jogo não encontrado.")?;
+    if !Path::new(&game.executable_path).is_file() {
+        return Err("Localize o executável na página Cache.".into());
+    }
     let adapter = engines::by_name(&game.engine)?;
-    if game.engine == "Unreal" && adapter.translation_available(game) && unreal_confirmed != Some(true) {
-        return Err("Confirme o teste de tradução Unreal antes de iniciar.".into());
+    if game.engine == "Unreal"
+        && adapter.translation_available(game)
+        && unreal_confirmed != Some(true)
+    {
+        return Err("Confirme a tradução Unreal antes de iniciar.".into());
     }
     if game.engine == "RPG Maker" && !adapter.translation_available(game) {
         return Err("Escolha e salve a versão do RPG Maker antes de iniciar o jogo.".into());
@@ -454,17 +595,22 @@ pub(crate) fn launch_game(app: AppHandle, game_id: String, unreal_confirmed: Opt
             game.engine
         ));
     }
-    if ACTIVE_SESSION.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
-        return Err("Já existe uma sessão de jogo em andamento.".into());
+    let control = Arc::new(Control::default());
+    {
+        let mut sessions = ACTIVE.lock().unwrap();
+        if sessions.contains_key(&game_id) {
+            return Err("Jogo já aberto.".into());
+        }
+        sessions.insert(game_id.clone(), control.clone());
     }
-    if let Ok(mut current) = ACTIVE_GAME_ID.lock() { *current = Some(game.id.clone()); }
-    session_log(
-        &app,
-        "system",
-        format!("Preparando sessão para {}…", game.name),
-    );
     std::thread::spawn(move || {
-        let result = run_game_session(app.clone(), game.clone(), project);
+        CURRENT.with(|x| x.replace(game_id.clone()));
+        session_log(
+            &app,
+            "system",
+            format!("Preparando sessão para {}…", game.name),
+        );
+        let result = run_game_session(app.clone(), game.clone(), project, control);
         let code = match result {
             Ok(code) => code,
             Err(error) => {
@@ -477,16 +623,26 @@ pub(crate) fn launch_game(app: AppHandle, game_id: String, unreal_confirmed: Opt
                 -1
             }
         };
-        if let Ok(mut current) = ACTIVE_GAME_ID.lock() { *current = None; }
-        ACTIVE_SESSION.store(false, Ordering::SeqCst);
-        app.emit("session-ended", serde_json::json!({"code":code})).ok();
+        ACTIVE.lock().unwrap().remove(&game_id);
+        app.emit(
+            "session-ended",
+            serde_json::json!({"code":code,"gameId":game_id}),
+        )
+        .ok();
     });
     Ok(())
 }
 
 #[tauri::command]
-pub(crate) fn stop_game_session() -> Result<(), String> {
-    let pid = ACTIVE_GAME_PID
+pub(crate) fn stop_game_session(game_id: String) -> Result<(), String> {
+    let control = ACTIVE
+        .lock()
+        .unwrap()
+        .get(&game_id)
+        .cloned()
+        .ok_or("Sessão encerrada.")?;
+    let pid = control
+        .pid
         .lock()
         .map_err(|_| "Não foi possível acessar a sessão atual.")?
         .ok_or("Nenhum jogo está em execução.")?;
@@ -495,12 +651,13 @@ pub(crate) fn stop_game_session() -> Result<(), String> {
         let mut command = Command::new("taskkill.exe");
         command.args(["/PID", &pid.to_string(), "/T", "/F"]);
         hide_console(&mut command);
-        STOP_REQUESTED.store(true, Ordering::SeqCst);
-        let status = command
-            .status()
-            .map_err(|error| { STOP_REQUESTED.store(false, Ordering::SeqCst); format!("Não foi possível encerrar o jogo: {error}") })?;
+        control.stop.store(true, Ordering::SeqCst);
+        let status = command.status().map_err(|error| {
+            control.stop.store(false, Ordering::SeqCst);
+            format!("Não foi possível encerrar o jogo: {error}")
+        })?;
         if !status.success() {
-            STOP_REQUESTED.store(false, Ordering::SeqCst);
+            control.stop.store(false, Ordering::SeqCst);
             return Err("O Windows não conseguiu encerrar o jogo.".into());
         }
     }

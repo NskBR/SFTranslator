@@ -20,6 +20,8 @@ struct MetricsStore {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct MetricsSnapshot {
     translated_words: u64,
+    words_by_game: HashMap<String, u64>,
+    failed_ids: Vec<String>,
     worked_games: usize,
     failed_games: usize,
 }
@@ -79,6 +81,8 @@ pub(crate) fn word_marker(line: &str) -> Option<u64> {
 #[tauri::command]
 pub(crate) fn translation_metrics(app: AppHandle) -> Result<MetricsSnapshot, String> {
     with_store(&app, |store| MetricsSnapshot {
+        failed_ids: store.games.iter().filter(|(_, game)| game.failed).map(|(id, _)| id.clone()).collect(),
+        words_by_game: store.games.iter().map(|(id, game)| (id.clone(), game.words)).collect(),
         translated_words: store.games.values().map(|game| game.words).sum(),
         worked_games: store.games.values().filter(|game| game.worked).count(),
         failed_games: store.games.values().filter(|game| game.failed).count(),

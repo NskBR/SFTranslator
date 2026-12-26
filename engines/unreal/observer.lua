@@ -5,6 +5,7 @@ local log_path = OBSERVER_LOG_PATH
 local bridge_path = OBSERVER_BRIDGE_PATH
 local translate_enabled = OBSERVER_TRANSLATE_ENABLED
 local profile = OBSERVER_PROFILE
+local englishToBrazil = OBSERVER_EN_PB
 local pending = {}
 local last_sent = {}
 local cache = {}
@@ -30,6 +31,42 @@ local function emit(kind, widget, value)
     file:close()
 end
 
+-- Use the same rule for routing and polling. A short-lived DialogText
+-- may disappear before two passes through the general UI pool.
+local function is_dialogue(key)
+    return key:find("dialog", 1, true) or key:find("subtitle", 1, true)
+        or (key:find("scriptwidget", 1, true) and key:match("%.text_main$"))
+end
+
+-- Parse only complete UMG style runs and inline images. Never send markup
+-- or image attributes to the model. Unknown or unbalanced markup stays intact.
+local function rich_parts(value)
+    local parts, slots = {}, {}
+    local pos, style = 1, false
+    while pos <= #value do
+        local first, last = value:find("<[^<>\r\n]+>", pos)
+        local span = value:sub(pos, first and first - 1 or #value)
+        if span:find("[<>]") then return end
+        for line, newline in span:gmatch("([^\r\n]*)([\r\n]*)") do
+            local lead, text, tail = line:match("^(%s*)(.-)(%s*)$")
+            parts[#parts+1] = lead
+            if text:match("%a%a") or text:find("[\128-\255]") then
+                slots[#slots+1] = #parts+1
+            end
+            parts[#parts+1] = text
+            parts[#parts+1] = tail .. newline
+        end
+        if not first then break end
+        local tag = value:sub(first, last)
+        if tag == "</>" and style then style = false
+        elseif not style and tag:match("^<h%d*>$") then style = true
+        elseif not tag:match('^<img%s+[^<>]+/>$') then return end
+        parts[#parts+1] = tag
+        pos = last + 1
+    end
+    if not style and #slots > 0 and #slots <= 64 then return parts, slots end
+end
+
 local function classify(widget, value, kind)
     if kind ~= "TEXT" and not (profile ~= "cat" and kind == "RICH") then return nil end
     -- The bridge accepts 8192 UTF-8 bytes. Never cut a multibyte character
@@ -37,6 +74,10 @@ local function classify(widget, value, kind)
     if #value > 8192 or value:match("^%s*$") then return nil end
     if widget:find("_Dummy", 1, true) or widget:find("TalkerName", 1, true)
         or widget:find("GameVer", 1, true) then return nil end
+    if profile == "generic" and kind == "RICH" and value:find("<", 1, true) then
+        if not rich_parts(value) then return nil end
+        value = value:gsub("<[^<>]+>", " ")
+    end
     if value:find("<", 1, true) or value:find("\\", 1, true)
         or (not value:match("%a") and not value:find("[\128-\255]")) then return nil end
     if profile == "generic" then
@@ -46,7 +87,8 @@ local function classify(widget, value, kind)
             or value:match("^[%w_]+_[%w_]+$") or value:match("^%S+@%S+$")
             or widget:lower():find("password",1,true) then return nil end
         local key = widget:lower()
-        if key:find("dialog",1,true) or key:find("subtitle",1,true) then return "dialogue" end
+        if key:find("w_choice_c_",1,true) then return "choice" end
+        if is_dialogue(key) then return "dialogue" end
         return "menu"
     end
     if profile == "woman" then
@@ -113,12 +155,51 @@ local function apply(widget, name, original, translated)
     elseif result == "unchanged" then emit("MISS", name, original .. " => " .. translated) end
 end
 
-local function request(widget, name, value, category)
-    local known = cache[value]
-    if known then apply(widget, name, value, known); return end
+-- Labels are scoped to menu controls so identical dialogue keeps its meaning.
+local labels = { Back="Voltar", Quit="Sair", Close="Fechar", Move="Mover",
+    ["New game"]="Novo jogo", ["Play the full version now!"]="Jogue a versão completa agora!",
+    ["Autosave · empty"]="Salvamento automático · vazio" }
+local controls = {
+    ["LOAD GAME"]="CARREGAR JOGO", ["NEW GAME"]="NOVO JOGO", Config="Configurações",
+    ["Game Setting"]="Configurações", ["Display Resolution"]="Resolução",
+    ["Windows Mode"]="Modo de janela", Borderless="Sem bordas", Fullscreen="Tela cheia",
+    ["Borderless Window Mode"]="Modo sem bordas", ["Borderless window mode"]="Modo sem bordas",
+    Off="Desativado", On="Ativado", Back="Voltar", Help="Ajuda", Exit="Sair",
+}
+local help_labels = {
+    Help="Ajuda", ["left click"]="Clique com o botão esquerdo",
+    ["Hover over it to highlight it"]="Passe o cursor sobre o item para destacá-lo",
+    ["and click on it to examine it or talk to it."]="e clique para examinar o item ou conversar com a pessoa.",
+    ["Explore every nook"]="Explore cada canto",
+    ["and cranny to your advantage."]="para encontrar tudo o que puder.",
+}
+local function menu_label(name, value)
+    if not englishToBrazil then return nil end
+    if name:find("HelpMessage",1,true) or name:find("HelpMenu",1,true) then
+        return help_labels[value] or controls[value]
+    end
+    if name:find("_Title_",1,true) or name:find("OptionMenu",1,true)
+        or name:find("DisplayConfigs",1,true) or name:find("FooterButton",1,true) then return controls[value] end
+    if not (name:find("W_SaveSlots_C_",1,true) or name:find("W_TitleMenu_C_",1,true)
+        or name:find("W_PlayWheel_C_",1,true)) then return nil end
+    local number = value:match("^Slot (%d+) · empty$")
+    if number then return "Espaço " .. number .. " · vazio" end
+    return labels[value]
+end
+
+local poll
+local polling = false
+local function deliver(widget, name, value, translated, callback)
+    if callback then callback(translated)
+    else apply(widget, name, value, translated) end
+end
+
+local function enqueue(widget, name, value, category, callback)
+    local known = menu_label(name, value) or cache[value]
+    if known then deliver(widget, name, value, known, callback); return end
     local request_id = in_flight[value]
     if request_id then
-        table.insert(responses[request_id].widgets, {widget, name, value})
+        table.insert(responses[request_id].widgets, {widget, name, value, callback})
         return
     end
     local urgent = category == "dialogue" or category == "choice"
@@ -129,7 +210,7 @@ local function request(widget, name, value, category)
             deferred[value] = {category = category, widgets = {}}
             deferred_count = deferred_count + 1
         end
-        table.insert(deferred[value].widgets, {widget, name, value})
+        table.insert(deferred[value].widgets, {widget, name, value, callback})
         return
     end
     serial = serial + 1
@@ -148,11 +229,40 @@ local function request(widget, name, value, category)
     end
     queued = queued + 1
     in_flight[value] = request_id
-    responses[request_id] = {source = value, category = category, widgets = {{widget, name, value}}}
+    responses[request_id] = {source = value, category = category, widgets = {{widget, name, value, callback}}}
+    if not polling then
+        polling = true
+        later(10, poll)
+    end
     emit("QUEUE", name, value)
 end
 
-local function poll()
+local function request(widget, name, value, category)
+    if not value:find("<", 1, true) or cache[value] then
+        return enqueue(widget, name, value, category)
+    end
+    local parts, slots = rich_parts(value)
+    if not parts then return end
+    local remaining = #slots
+    for _, index in ipairs(slots) do
+        local source = parts[index]
+        enqueue(widget, name, source, category, function(result)
+            if not result:find("[<>\r\n]") and result:match("%S") then
+                result = result:match("^%s*(.-)%s*$")
+                if not source:match("%p$") then result = result:gsub("%.$", "") end
+                if result ~= "" then parts[index] = result end
+            end
+            remaining = remaining - 1
+            if remaining == 0 then
+                local full = table.concat(parts)
+                cache[value] = full
+                apply(widget, name, value, full)
+            end
+        end)
+    end
+end
+
+poll = function()
     for id, item in pairs(responses) do
         local path = bridge_path .. "/responses/" .. id .. ".res"
         local file = io.open(path, "rb")
@@ -166,7 +276,7 @@ local function poll()
             if translated and translated ~= "" then
                 cache[item.source] = translated
                 for _, target in ipairs(item.widgets) do
-                    apply(target[1], target[2], target[3], translated)
+                    deliver(target[1], target[2], target[3], translated, target[4])
                 end
             end
         end
@@ -180,13 +290,14 @@ local function poll()
                     deferred[value] = nil
                     deferred_count = deferred_count - 1
                     for _, target in ipairs(item.widgets) do
-                        request(target[1], target[2], target[3], item.category)
+                        enqueue(target[1], target[2], target[3], item.category, target[4])
                     end
                 end
             end
         end
     end
-    later(100, poll)
+    polling = queued > 0
+    if polling then later(queued > 8 and 25 or 10, poll) end
 end
 
 local function observe(context, incoming, kind)
@@ -202,6 +313,11 @@ local function observe(context, incoming, kind)
     if not name or not value or value:match("^%s*$") then return end
     local category = classify(name, value, kind)
     if profile == "generic" and (not category or rendered[name] == value) then return end
+    local label = menu_label(name, value)
+    if translate_enabled and label and pcall(function() incoming:set(FText(label)) end) then
+        rendered[name] = label
+        return
+    end
     if translate_enabled and category and cache[value] and cache[value] ~= value then
         local replaced = pcall(function() incoming:set(FText(cache[value])) end)
         if replaced then
@@ -216,15 +332,31 @@ local function observe(context, incoming, kind)
     serial = serial + 1
     local token = serial
     local key = kind .. "\t" .. name
+    local previous = pending[key]
+    if previous and previous.value == value and previous.widget == widget then return end
+    local typing = previous and #value > #previous.value
+        and value:sub(1, #previous.value) == previous.value
     pending[key] = {token = token, widget = widget, value = value}
-    -- The sample emits complete dialogue into SetText. Debounce also protects
-    -- widgets that might call SetText for every character.
-    later(category == "dialogue" and 180 or category == "choice" and 100
-        or category == "chat" and 180 or category == "interaction" and 100
-        or category == "menu" and 150 or 450, function()
+    -- Keep the longer quiet period for progressive typewriter updates.
+    local dialogue = category == "dialogue" or category == "chat"
+    -- Fast path for whole sentences. Keep the quiet period on growing prefixes.
+    local complete = dialogue and #value >= 8 and value:match("[.!?]%s*$")
+    local short_prefix = dialogue and #value < 8 and not value:match("[.!?]%s*$")
+    -- Script widgets may pause mid-word for several frames during a scene load.
+    local unfinished = dialogue and not complete and name:lower():find("scriptwidget", 1, true)
+    local delay = unfinished and 420 or (typing or short_prefix) and 180 or complete and 16 or dialogue and 65
+        or (category == "choice" or category == "interaction") and 45
+        or category == "menu" and 150 or 450
+    later(delay, function()
         local current = pending[key]
         if not current or current.token ~= token then return end
         pending[key] = nil
+        if dialogue then
+            local ok, same = pcall(function()
+                return current.widget:IsValid() and current.widget:GetText():ToString() == current.value
+            end)
+            if not ok or not same then return end
+        end
         if last_sent[key] == current.value and profile ~= "generic" then return end
         last_sent[key] = current.value
         emit(kind, name, current.value)
@@ -235,7 +367,7 @@ local function observe(context, incoming, kind)
 end
 
 -- Some UMG fields are initialized from serialized FText or a binding and never
--- call SetText. Track only newly constructed TextBlocks from this known game;
+-- call SetText. Track only newly constructed TextBlocks in live widget trees;
 -- sample a small batch on the game thread instead of scanning all UObjects.
 local tracked = {}
 local tracked_index = 1
@@ -255,11 +387,25 @@ local function sample_widget(entry)
         return entry.failures < 3
     end
     entry.failures = 0
+    if rendered[entry.name] == value then return true end
     local category = classify(entry.name, value, entry.kind)
     local key = entry.kind .. "\t" .. entry.name
     if category == "dialogue" then
+        -- SetText owns the quiet period while a line is being typed.
+        -- A snapshot must not queue its prefix through a second route.
+        if pending[key] then
+            entry.candidate = nil
+            return true
+        end
         if entry.candidate ~= value then
+            local previous = entry.candidate
+            entry.growing = previous and #value > #previous and value:sub(1, #previous) == previous
             entry.candidate = value
+            return true
+        end
+        -- Give a typewriter at least 100 ms of silence after its last update.
+        if entry.growing then
+            entry.growing = false
             return true
         end
     end
@@ -272,7 +418,7 @@ local function sample_widget(entry)
         retries[entry.name] = (retries[entry.name] or 0) + 1
         emit("RETRY", entry.name, value)
         apply(entry.widget, entry.name, value, cache[value])
-    elseif not category and #value >= 3 and value:match("%a")
+    elseif profile ~= "generic" and not category and #value >= 3 and value:match("%a")
         and unmapped[entry.name] ~= value and unmapped_count < 80 then
         unmapped[entry.name] = value
         unmapped_count = unmapped_count + 1
@@ -281,11 +427,15 @@ local function sample_widget(entry)
     return true
 end
 
-local function poll_tracked()
+local function poll_urgent()
     for index = #urgent_tracked, 1, -1 do
         if not sample_widget(urgent_tracked[index]) then table.remove(urgent_tracked, index) end
     end
-    for _ = 1, 16 do
+    if #urgent_tracked > 0 then later(50, poll_urgent) end
+end
+
+local function poll_tracked()
+    for _ = 1, math.min(16, #tracked) do
         if #tracked == 0 then break end
         if tracked_index > #tracked then tracked_index = 1 end
         if sample_widget(tracked[tracked_index]) then tracked_index = tracked_index + 1
@@ -298,9 +448,14 @@ local function track_new_textblocks()
     local function register(path, kind)
         local ok, error_message = pcall(NotifyOnNewObject, path, function(widget)
             local valid, name = pcall(function() return widget:GetFullName() end)
-            if not valid or not name or not name:find("BP_GameInstance_C_", 1, true) then return end
+            if not valid or not name then return end
+            if profile == "generic" then
+                if not name:find("WidgetTree", 1, true) or name:find("Default__", 1, true)
+                    or name:find("/Game/", 1, true) then return end
+            elseif not name:find("BP_GameInstance_C_", 1, true) then return end
             if name:match("%.TextBlock_79$") or name:find("FallbackKeyLabel", 1, true) then return end
-            local urgent = name:find("DialogueWidget_C_", 1, true)
+            local urgent = is_dialogue(name:lower())
+                or name:find("W_Choice_C_", 1, true)
                 or name:find("Messenger", 1, true)
                 or name:find("WB_Hotbar_C_", 1, true)
             local pool = urgent and urgent_tracked or tracked
@@ -309,6 +464,7 @@ local function track_new_textblocks()
                 table.remove(pool, 1)
                 if not urgent then tracked_index = math.max(1, tracked_index - 1) end
             end
+            if urgent and #pool == 0 then later(50, poll_urgent) end
             table.insert(pool, {widget = widget, name = name, kind = kind})
         end)
         if ok then emit("HOOK", "SNAP", "Acompanhamento de " .. path .. " sem SetText")
@@ -331,6 +487,5 @@ emit("READY", "SFTranslator", translate_enabled and "Captura UMG e tradução Ar
 install("/Script/UMG.TextBlock:SetText", "TEXT")
 install("/Script/UMG.RichTextBlock:SetText", "RICH")
 if translate_enabled then
-    later(100, poll)
-    if profile == "woman" then track_new_textblocks() end
+    if profile == "woman" or (profile == "generic" and NotifyOnNewObject) then track_new_textblocks() end
 end

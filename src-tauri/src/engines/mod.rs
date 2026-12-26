@@ -34,7 +34,6 @@ pub(super) trait EngineAdapter: Sync {
     fn inspect(&self, executable: &Path) -> Option<EngineMatch>;
     fn integration_state(&self, game: &Game) -> (bool, String);
     fn cache_directory(&self, game: &Game) -> Result<PathBuf, String>;
-    fn clear_cache(&self, game: &Game) -> Result<(), String>;
     fn start_session(
         &self,
         app: &AppHandle,

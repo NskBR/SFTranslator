@@ -140,19 +140,6 @@ impl EngineAdapter for RpgMaker {
         cache_path(game)
     }
 
-    fn clear_cache(&self, game: &Game) -> Result<(), String> {
-        if matches!(game.runtime.as_deref(), Some("Unite Mono" | "Unite IL2CPP")) {
-            return super::UNITY.clear_cache(&unity_game(game));
-        }
-        let directory = cache_path(game)?;
-        if directory.is_dir() {
-            fs::remove_dir_all(&directory).map_err(|error| error.to_string())?;
-        }
-        fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
-        fs::write(directory.join(".generation"), uuid::Uuid::new_v4().to_string())
-            .map_err(|error| error.to_string())
-    }
-
     fn start_session(
         &self,
         app: &AppHandle,
@@ -216,6 +203,9 @@ impl EngineAdapter for RpgMaker {
                 ),
             );
             let mut command = Command::new(&launcher);
+            if std::env::var_os("ARGOS_INTRA_THREADS").is_none() {
+                command.env("ARGOS_INTRA_THREADS", "2");
+            }
             command
                 .arg("__server__")
                 .current_dir(launcher.parent().unwrap_or(runtimes))
@@ -250,7 +240,7 @@ impl EngineAdapter for RpgMaker {
     fn start_observer(&self, app: &AppHandle, game: &Game, runtimes: &Path, pid: u32) -> Result<Option<std::process::Child>, String> {
         if !matches!(game.runtime.as_deref(), Some("95" | "2000/2003" | "XP" | "VX" | "VX Ace")) { return Ok(None); }
         let launcher = runtimes.join("unity/lt.exe");
-        let cache = cache_path(game)?;
+        let cache = crate::library::prepare(game)?;
         fs::create_dir_all(&cache).map_err(|error| error.to_string())?;
         let state = app.path().app_data_dir().map_err(|error| error.to_string())?.join("rpgmaker").join(&game.id);
         let config: serde_json::Value = serde_json::from_slice(&fs::read(state.join("unity_uat_config.json")).map_err(|error| error.to_string())?).map_err(|error| error.to_string())?;

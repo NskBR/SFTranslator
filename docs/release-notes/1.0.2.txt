@@ -1,0 +1,41 @@
+SFTranslator 1.0.2 — Nova biblioteca, personalização e melhorias nos quatro motores
+
+Biblioteca e importação
+- Importe vários jogos de uma pasta e suas subpastas. Revise os jogos encontrados antes de confirmar a importação.
+- Configure uma pasta para busca automática em tempo real ou por intervalo. Também é possível procurar novos executáveis sob demanda.
+- Jogos recém-detectados aparecem no topo com a etiqueta NOVO até você passar o mouse sobre eles.
+- Retome partidas em Continuar jogando, marque favoritos e filtre a lista por instalação ou pendências.
+
+Console e cache
+- Cada jogo tem sua própria aba no Console, com horários, busca e controle para encerrar apenas aquela sessão.
+- A biblioteca verifica os executáveis ao iniciar. Jogos ausentes aparecem em cinza. Use o sino de notificações ou o próprio cartão para localizar o novo .exe. Quando faltarem componentes de tradução, confirme a instalação antes de jogar.
+- Em Cache, consulte o espaço usado, abra a pasta ou limpe as traduções do fluxo atual. Use Alterar .exe para manter o histórico após uma atualização do jogo.
+- As traduções reconhecidas são copiadas para a pasta de dados do SFTranslator. Os arquivos antigos são preservados.
+
+Interface e suporte
+- A nova identidade visual inclui variantes de logo, paletas de cores e opções de destaque automático, manual ou RGB.
+- A galeria separa os temas por tonalidade. Ajuste a fonte, a escala, os ícones e o movimento com prévia antes de aplicar.
+- Na barra de título, acompanhe downloads, cancele transferências, tente novamente em caso de erro ou limpe o histórico sem interromper tarefas em andamento.
+- Consulte o histórico de versões em Atualizações e verifique componentes e modelos offline nos novos cartões de Diagnósticos.
+- Use o ícone de inseto na barra de título para registrar um problema com descrição, erro do console e até três imagens.
+- Em Configurações → Debug, consulte os relatos locais, exporte um ZIP com uma pasta por relato ou limpe o histórico. Nenhum relato é enviado automaticamente.
+
+Unreal Engine
+- A tradução está disponível para jogos Win64 Shipping compatíveis, incluindo pacotes com um único executável Shipping de nome diferente. Use apenas em jogos offline sem anticheat.
+- As falas têm prioridade sobre os menus. Nos diálogos que aparecem letra por letra, o tradutor aguarda uma pausa para evitar pedidos com frases incompletas.
+- Títulos, destaques e instruções com ícones agora podem ser traduzidos sem perder a formatação em interfaces UMG compatíveis. Textos gravados em imagens continuam no idioma original.
+- As traduções salvas por jogo e fluxo de idiomas continuam disponíveis. O cache em memória agiliza a repetição de falas durante a partida.
+- O Console mostra o tempo de espera na fila, o tempo de resposta e quando uma fala foi recuperada do cache.
+
+RPG Maker MV e MZ
+- As janelas de ajuda compatíveis agora traduzem descrições de itens, equipamentos e habilidades. Ao mudar de seleção, a descrição anterior deixa de substituir a atual.
+- Pedidos simultâneos para o mesmo texto são reaproveitados e as gravações do cache são agrupadas para reduzir o uso do disco.
+
+Ren'Py
+- Melhorias na compatibilidade com jogos que usam parâmetros adicionais na exibição de texto.
+- Perguntas e exclamações preservam melhor a pontuação original, inclusive na tradução em duas etapas.
+
+Unity
+- O tradutor local prepara o modelo no início da sessão e o reutiliza nas próximas falas. A preparação pode aumentar o tempo de abertura do jogo.
+- Ajuste na escolha do BepInEx para jogos Unity 6.4 com IL2CPP e metadados 39, para evitar uma falha que impedia o carregamento dos plugins.
+- Para português do Brasil, o XUnity deixa de usar o GoogleTranslateV2 como serviço de reserva por incompatibilidade com o código do idioma.

@@ -1,0 +1,35 @@
+html:not([data-interface-style=classic98]) .sf-wordmark {
+  font-family: "Geist", "Inter", "Segoe UI", sans-serif;
+  font-weight: 700;
+  letter-spacing: -.045em;
+  white-space: nowrap;
+  color: var(--text);
+  font-kerning: normal;
+}
+html:not([data-interface-style=classic98]) .sf-wordmark b {
+  display: inline-block;
+  margin-right: .11em;
+  font-weight: 900;
+  letter-spacing: -.08em;
+  transform: skewX(-12deg);
+}
+html:not([data-interface-style=classic98]) .sf-wordmark b>i {
+  display:inline;
+  font:inherit;
+  background-image:var(--brand-s,linear-gradient(135deg,#00d4ff,#1763ff));
+  background-clip:text;
+  color:transparent;
+}
+html:not([data-interface-style=classic98]) .sf-wordmark b>i+i {
+  background-image:var(--brand-f,linear-gradient(135deg,#198bff,#952eff));
+}
+@media(forced-colors:active){html:not([data-interface-style=classic98]) .sf-wordmark b>i{color:CanvasText}}
+html:not([data-interface-style=classic98]) .app-title strong.sf-wordmark {font-size:15px}
+html:not([data-interface-style=classic98]) .about-modal-header h2.sf-wordmark {font-size:19px!important}
+html:not([data-interface-style=classic98]) .about-modal-header img {width:100px;height:100px}
+html:not([data-interface-style=classic98]) .workspace:not(.sidebar-compact) aside .sidebar-brand img {object-fit:contain}
+@media (forced-colors:active) {
+  html:not([data-interface-style=classic98]) .sf-wordmark b {color:CanvasText}
+}
+
+html:not([data-interface-style=classic98]) .titlebar-logo{width:22px;height:22px}

@@ -40,20 +40,14 @@ impl EngineAdapter for Unreal {
         }
         let installed = project.is_some_and(|root| observer::installed(&root));
         (installed, if installed {
-            "UMG experimental preparado. O carregador será ativado ao testar.".into()
+            "UMG instalado. Ativação ao iniciar.".into()
         } else {
-            "UMG experimental disponível para teste offline.".into()
+            "UMG disponível para tradução offline.".into()
         })
     }
 
     fn cache_directory(&self, game: &Game) -> Result<PathBuf, String> {
         bridge::cache_directory(game)
-    }
-
-    fn clear_cache(&self, game: &Game) -> Result<(), String> {
-        let cache = bridge::cache_directory(game)?;
-        if cache.is_dir() { fs::remove_dir_all(&cache).map_err(|error| error.to_string())?; }
-        Ok(())
     }
 
     fn start_session(
@@ -89,7 +83,14 @@ impl EngineAdapter for Unreal {
             serde_json::to_vec_pretty(&config).map_err(|error| error.to_string())?)
             .map_err(|error| error.to_string())?;
         let mut command = Command::new(&launcher);
+        if std::env::var_os("ARGOS_INTRA_THREADS").is_none() {
+            // Reserve CPU for the game on smaller machines.
+            let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+            command.env("ARGOS_INTRA_THREADS", if cores >= 12 { "4" } else { "2" });
+        }
+        // Shared lt.exe uses this switch for pair reuse and internal warm-up.
         command.arg("__server__")
+            .env("SFTRANSLATOR_UNITY_SESSION", "1")
             .current_dir(launcher.parent().unwrap_or(runtimes))
             .env("UAT_STATE_DIR", &state)
             .env("UAT_MODELS_DIR", models_directory(app)?)
@@ -114,8 +115,8 @@ impl EngineAdapter for Unreal {
             source_found: true,
             runtime_found: runtimes.is_some_and(|root| self.runtime_ready(root)),
             model_found: models_present,
-            development: true,
-            details: "Tradução experimental de textos UMG em jogos Unreal Win64 Shipping. Use apenas em jogos offline sem anticheat.".into(),
+            development: false,
+            details: "Tradução de textos UMG em jogos Unreal Win64 Shipping. Use apenas em jogos offline sem anticheat.".into(),
         }
     }
 

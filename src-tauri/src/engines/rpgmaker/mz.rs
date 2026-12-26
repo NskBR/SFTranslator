@@ -116,8 +116,8 @@ pub(super) fn install_variant(root: &Path, game: &Game, port: u16, family: &str)
             "flowMode": game.flow_mode,
             "intermediate": game.intermediate_language.as_deref().unwrap_or(""),
             "port": port.to_string(),
-            "cacheFile": cache_path(root, game).join("translations.json").to_string_lossy(),
-            "cacheVersion": fs::read_to_string(cache_path(root, game).join(".generation"))
+            "cacheFile": crate::library::prepare(game)?.join("translations.json").to_string_lossy(),
+            "cacheVersion": fs::read_to_string(crate::library::prepare(game)?.join(".generation"))
                 .unwrap_or_else(|_| "0".into()),
         }
     });
@@ -139,7 +139,7 @@ mod tests {
         fs::create_dir_all(root.join("js/plugins")).unwrap();
         fs::write(root.join("js/plugins.js"), "var $plugins = [];\n").unwrap();
         let game = Game {
-            id: "test".into(),
+            id: uuid::Uuid::new_v4().to_string(),
             name: "Test".into(),
             executable_path: String::new(),
             engine: "RPG Maker".into(),
@@ -159,6 +159,20 @@ mod tests {
             flow_mode: "chain".into(),
             unity_compat: None, intermediate_language: Some("en".into()),
         };
+        crate::library::ROOT.set(root.join("cache")).ok();
+        let mut game=game;
+        game.executable_path=root.join("Game.exe").to_string_lossy().into_owned();
+        let legacy=cache_path(&root,&game);
+        fs::create_dir_all(&legacy).unwrap();
+        fs::write(legacy.join("translations.json"),"[]").unwrap();
+        let central=crate::library::prepare(&game).unwrap();
+        assert_eq!(fs::read_to_string(central.join("translations.json")).unwrap(),"[]");
+        assert!(legacy.join("translations.json").exists());
+        let mut moved=game.clone();
+        moved.executable_path=root.join("updated/Game.exe").to_string_lossy().into_owned();
+        assert_eq!(crate::library::prepare(&moved).unwrap(),central);
+        crate::library::clear(&moved).unwrap();
+        assert!(!crate::library::prepare(&game).unwrap().join("translations.json").exists());
         install(&root, &game, 5002).unwrap();
         install(&root, &game, 5003).unwrap();
         let registry = fs::read_to_string(root.join("js/plugins.js")).unwrap();

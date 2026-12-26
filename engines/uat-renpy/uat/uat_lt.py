@@ -156,22 +156,21 @@ def _warmup_sync():
     """Traducao de teste sincrona. Dispara o download dos modelos na 1a vez."""
     try:
         cfg = _cfg()
-        body = json.dumps({
-            "q": ["Hello world, how are you?", "Good morning, my friend."],
-            "source": cfg.get("source_language", "en"),
-            "target": cfg.get("target_language", "pt-BR"),
-            "format": "text",
-        }).encode("utf-8")
-        r = _urlopen(_cfg_endpoint(), data=body,
-                     headers={"Content-Type": "application/json"},
-                     timeout=1200, method="POST")
-        try:
-            data = r.read().decode("utf-8", "replace")
-        finally:
+        source = cfg.get("source_language", "en")
+        target = cfg.get("target_language", "pt-BR")
+        middle = cfg.get("intermediate_language") or "en"
+        pairs = [(source, middle), (middle, target)] if cfg.get("flow_mode") == "chain" else [(source, target)]
+        for origin, destination in pairs:
+            example = u"おはようございます。" if origin == "ja" else "Good morning."
+            body = json.dumps({"q": [example], "source": origin,
+                               "target": destination, "format": "text"}).encode("utf-8")
+            r = _urlopen(_cfg_endpoint(), data=body,
+                         headers={"Content-Type": "application/json"},
+                         timeout=30, method="POST")
             try:
+                data = r.read().decode("utf-8", "replace")
+            finally:
                 r.close()
-            except Exception:
-                pass
         _log("Warmup OK: " + data[:120].replace("\n", " "))
         return True
     except Exception as e:

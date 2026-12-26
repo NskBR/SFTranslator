@@ -1,12 +1,41 @@
-# SFTranslator
+<p align="center">
+  <img src="src/assets/sf-dialogue.svg" width="104" height="104" alt="Logo SF Diálogo">
+</p>
 
-Tradutor local de jogos para Windows, feito com Tauri 2, React e Rust. O aplicativo reúne a biblioteca de jogos, modelos Argos, configuração dos fluxos e um console que mostra a tradução durante a sessão. O motor de tradução roda localmente e é compartilhado pelos adaptadores.
+<h1 align="center">SFTranslator</h1>
 
-> As capturas abaixo mostram a interface na **dimensão mínima da janela (1104 × 611)**, com dados de demonstração. Os títulos e as capas dos jogos são reais; caminhos, estados, datas e modelos exibidos são fictícios. As imagens vêm das páginas oficiais de [To the Moon](https://store.steampowered.com/app/206440/), [Hollow Knight](https://store.steampowered.com/app/367520/), [Stray](https://store.steampowered.com/app/1332010/) e [OMORI](https://store.steampowered.com/app/1150690/) na Steam. A presença de um jogo na imagem não confirma compatibilidade ou teste pelo SFTranslator. Nenhum jogo ou modelo é distribuído neste repositório.
+<p align="center">Tradução local de jogos para Windows</p>
 
-![Biblioteca do SFTranslator com jogos de demonstração](docs/screenshots/biblioteca.jpg)
+O SFTranslator reúne seus jogos em uma biblioteca e traduz textos durante a partida. Escolha os idiomas de cada jogo, instale os modelos Argos e acompanhe as traduções no console. Jogos com o mesmo par de idiomas podem compartilhar o modelo instalado.
 
-![Modelos universais com dados de demonstração](docs/screenshots/modelos.jpg)
+## Interface
+
+A biblioteca mostra os jogos recentes, os idiomas escolhidos e o estado da instalação de cada integração.
+
+![Biblioteca com To the Moon, Hollow Knight, Stray e OMORI](docs/screenshots/biblioteca.jpg)
+
+> As capturas usam a janela mínima de **1104 × 611 px** e dados de demonstração. Os caminhos, as datas, os modelos e os resultados são fictícios. As capas vêm das páginas oficiais de [To the Moon](https://store.steampowered.com/app/206440/), [Hollow Knight](https://store.steampowered.com/app/367520/), [Stray](https://store.steampowered.com/app/1332010/) e [OMORI](https://store.steampowered.com/app/1150690/) na Steam. A presença desses jogos nas imagens não confirma compatibilidade. O repositório não distribui jogos nem modelos.
+
+<details>
+<summary><strong>Modelos instalados e jogos que usam cada par de idiomas</strong></summary>
+
+![Modelo de inglês para português do Brasil expandido para mostrar três jogos](docs/screenshots/modelos.jpg)
+
+</details>
+
+<details>
+<summary><strong>Métricas de tradução por jogo</strong></summary>
+
+![Painel de demonstração com palavras traduzidas, jogos com tradução e falhas](docs/screenshots/metricas.jpg)
+
+</details>
+
+<details>
+<summary><strong>Personalização da interface</strong></summary>
+
+![Configurações de layout, ícones, movimento, temas e cor de destaque](docs/screenshots/personalizacao.jpg)
+
+</details>
 
 ## Motores
 
