@@ -25,7 +25,8 @@ function loadFont(id:string) {
 export async function applyVisual(v:VisualSettings){
  const current=++revision,root=document.documentElement,classic=v.skin==='classic98';cancelAnimationFrame(frame);
  Object.assign(root.dataset,{compactCentered:String(v.centerCompact),animations:v.motion?'on':'off',navigationPosition:v.layout,navigationLabels:String(v.labels),windowControls:classic?'default':v.controls,scrollbarStyle:v.scrollbar,interfaceStyle:classic?'classic98':'default',visualIcons:classic?'retro98':v.icons,windowShape:v.border.shape==='theme'?(root.dataset.windowShape??'off'):v.border.shape});
- window.dispatchEvent(new Event('sf-icon-style'));root.style.setProperty('--custom-window-radius',`${v.border.radius}px`);
+ window.dispatchEvent(new Event('sf-icon-style'));root.style.setProperty('--window-outline-inset', classic || v.border.effect === 'off' ? '0px' : v.border.width + 'px');
+ root.style.setProperty('--custom-window-radius',`${v.border.radius}px`);
  if(v.background.enabled){root.style.setProperty('--bg',v.background.colors[0]);root.style.setProperty('--theme-gradient',customBackground(v.background));root.dataset.gradient='on';root.dataset.wallpaper='off';root.style.setProperty('--visual-intensity',String(v.background.intensity/100));}
  const base=v.background.enabled?v.background.colors: [getComputedStyle(root).getPropertyValue('--bg').trim()];
  const luminance=base.reduce((sum,c)=>{const rgb=/^#[a-f\d]{6}$/i.test(c)?[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)/255):[0,0,0];return sum+rgb.reduce((n,c,i)=>n+[.2126,.7152,.0722][i]*(c<=.04045?c/12.92:((c+.055)/1.055)**2.4),0);},0)/base.length;

@@ -1,0 +1,5 @@
+SFTranslator 1.0.3
+
+Correções
+- Barra de tarefas do Windows — A janela do aplicativo instalado usa uma identidade própria para que o ícone acompanhe a logo escolhida na personalização.
+- Configurações — Margens menores liberam espaço para o conteúdo. O layout reserva a espessura do contorno personalizado, e a barra de rolagem fica visível até as extremidades.

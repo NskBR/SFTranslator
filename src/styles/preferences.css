@@ -290,3 +290,8 @@ html:not([data-interface-style="classic98"]) .preferences .settings-content {
   border-top: 1px solid var(--line);
   padding-top: 12px;
 }
+
+html:not([data-interface-style="classic98"]) .page.settings-page.preferences {
+  padding-inline: 10px;
+  padding-block-end: 4px;
+}

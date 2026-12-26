@@ -92,8 +92,9 @@ html .preferences .settings-content > .settings-update-panel {
 }
 .patch-reader {
   overflow: auto;
+  margin-block: 4px;
   min-height: 0;
-  padding: 18px 20px;
+  padding: 14px 16px;
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
 }
