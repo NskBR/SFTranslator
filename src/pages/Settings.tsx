@@ -4,6 +4,7 @@ import { Debug } from "../components/Feedback";
 import { motion, useReducedMotion } from "motion/react";
 import {
   Bug,
+  Download,
   ChevronRight,
   Database,
   Box,
@@ -36,12 +37,12 @@ const scanIntervals = [
 ];
 
 const tabs = [
-  { id: "appearance", label: "Personalização", Icon: Palette },
   { id: "translation", label: "Tradução", Icon: Languages },
+  { id: "appearance", label: "Personalização", Icon: Palette },
   { id: "files", label: "Arquivos", Icon: FolderOpen },
-  { id: "updates", label: "Atualizações", Icon: RefreshCw },
   { id: "app", label: "Aplicativo", Icon: Settings },
   { id: "debug", label: "Debug", Icon: Bug },
+  { id: "updates", label: "Atualização", Icon: Download },
 ] as const;
 
 export function SettingsPage({
@@ -57,7 +58,7 @@ export function SettingsPage({
   navigate: (page: string) => void;
   onError: (message: string) => void;
 }) {
-  const [activeTab, setActiveTab] = useState<SettingsTab>("appearance");
+  const [activeTab, setActiveTab] = useState<SettingsTab>(tabs[0].id);
   const reduced = useReducedMotion();
   const animate =
     !reduced &&

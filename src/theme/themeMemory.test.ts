@@ -70,3 +70,12 @@ it("keeps only the selected custom font registered", async () => {
   await applyVisual(defaultVisual);
   expect(fonts.size).toBe(0);
 });
+
+it("only requests shortcut updates for committed themes, even after an identical preview", async () => {
+  setup();
+  const { syncLogo } = await import("./logo");
+  await applyTheme(initialSettings);
+  expect(syncLogo).toHaveBeenLastCalledWith(expect.anything(), false, false);
+  await applyTheme(initialSettings, true);
+  expect(syncLogo).toHaveBeenLastCalledWith(expect.anything(), false, true);
+});

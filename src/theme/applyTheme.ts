@@ -22,7 +22,7 @@ function rgba(color: string, opacity: number) {
 }
 
 /** Apply only validated visual tokens. Functional status colors stay outside theme control. */
-export async function applyTheme(settings: AppSettings): Promise<void> {
+export async function applyTheme(settings: AppSettings, persistIcon = false): Promise<void> {
   const request = ++latestRequest;
   const root = document.documentElement;
   const appearance = { ...defaultAppearance, ...settings.appearance };
@@ -162,5 +162,5 @@ export async function applyTheme(settings: AppSettings): Promise<void> {
     visual.background={...visual.background,enabled:true,rgb:true,colors:[baseTheme.background]};
     if(visual.accent.mode==="base"){visual.accent={...visual.accent,mode:"rgb"};visual.accentRgb=visual.rgb;}
   }
-  await applyVisual({...visual,motion:appearance.animations && visual.motion});
+  await applyVisual({...visual,motion:appearance.animations && visual.motion}, persistIcon);
 }

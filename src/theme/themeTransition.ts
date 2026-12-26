@@ -25,7 +25,7 @@ export async function renderTheme(settings: AppSettings, animate: boolean) {
   const root = document.documentElement;
   const apply = async () => {
     if (request !== revision) return;
-    await applyTheme(settings);
+    await applyTheme(settings, true);
   };
   if (
     !animate ||

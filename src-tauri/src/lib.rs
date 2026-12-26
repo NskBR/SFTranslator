@@ -763,7 +763,12 @@ fn engine_health(app: AppHandle) -> Vec<EngineHealth> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        show_main_window(app);
+    }));
+    builder
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             library::ROOT.set(app.path().app_data_dir()?.join("translations")).ok();
@@ -812,7 +817,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             themes::official_themes::refresh_official_theme_catalog,
-            visual::set_visual_brand, fonts::import_custom_font, fonts::list_custom_fonts, fonts::read_custom_font,
+            visual::set_visual_brand, visual::sync_saved_brand, fonts::import_custom_font, fonts::list_custom_fonts, fonts::read_custom_font,
             list_games,
             add_game,
             game_scan::watch_games_folder,

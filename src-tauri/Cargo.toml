@@ -1,6 +1,6 @@
 [package]
 name = "uat-desktop"
-version = "1.0.3"
+version = "1.0.4"
 description = "Gerenciador unificado dos tradutores UAT"
 authors = ["UAT"]
 edition = "2021"
@@ -26,6 +26,9 @@ zip = { version = "2.4", default-features = false, features = ["deflate"] }
 notify = { version = "8", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
+tauri-plugin-single-instance = "=2.4.2"
 windows-icons = "0.4"
-windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_EnhancedStorage", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell", "Win32_UI_Shell_PropertiesSystem"] }
+anyhow = "1"
+ico = "0.5"
+windows = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_Foundation", "Win32_Storage_EnhancedStorage", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell", "Win32_UI_Shell_PropertiesSystem"] }
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }

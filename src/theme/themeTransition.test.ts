@@ -56,7 +56,7 @@ it("only commits the latest requested theme if transitions overlap", async () =>
   await run[0]();
   await Promise.all([a, b]);
   expect(skipTransition).toHaveBeenCalledOnce();
-  expect(applyTheme).toHaveBeenCalledExactlyOnceWith(next);
+  expect(applyTheme).toHaveBeenCalledExactlyOnceWith(next, true);
   expect(document.documentElement.dataset.themeWipe).toBeUndefined();
 });
 

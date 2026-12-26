@@ -22,7 +22,7 @@ function loadFont(id:string) {
  pendingFont={id,load};
  return load;
 }
-export async function applyVisual(v:VisualSettings){
+export async function applyVisual(v:VisualSettings, persistIcon=false){
  const current=++revision,root=document.documentElement,classic=v.skin==='classic98';cancelAnimationFrame(frame);
  Object.assign(root.dataset,{compactCentered:String(v.centerCompact),animations:v.motion?'on':'off',navigationPosition:v.layout,navigationLabels:String(v.labels),windowControls:classic?'default':v.controls,scrollbarStyle:v.scrollbar,interfaceStyle:classic?'classic98':'default',visualIcons:classic?'retro98':v.icons,windowShape:v.border.shape==='theme'?(root.dataset.windowShape??'off'):v.border.shape});
  window.dispatchEvent(new Event('sf-icon-style'));root.style.setProperty('--window-outline-inset', classic || v.border.effect === 'off' ? '0px' : v.border.width + 'px');
@@ -34,7 +34,7 @@ export async function applyVisual(v:VisualSettings){
  const light=root.dataset.tone==='light';
  const panelTokens=Object.fromEntries(['--panel','--surface','--surface-2'].map(k=>[k,root.style.getPropertyValue(k)]));
  if(light){for(const [k,x] of Object.entries({'--text':'#414b58','--text-2':'#596777','--muted':'#657184','--panel':'#f5f7fa','--surface':'#edf0f5','--surface-2':'#e2e7ee','--line':'#d1d8e1','--line-soft':'#1f304510','--disabled':'#96a0ad','--ready':'#34846c','--danger':'#bb4c59','--status-warning':'#99762e'}))root.style.setProperty(k,x);}
- const css=getComputedStyle(root);root.style.setProperty('--logo-primary',css.getPropertyValue('--ember'));root.style.setProperty('--logo-secondary',css.getPropertyValue('--ember-strong'));syncLogo(v);
+ const css=getComputedStyle(root);root.style.setProperty('--logo-primary',css.getPropertyValue('--ember'));root.style.setProperty('--logo-secondary',css.getPropertyValue('--ember-strong'));syncLogo(v,false,persistIcon);
  if(light&&root.dataset.preset){
   // A preset supplies its own raised surfaces. Preserve the fallback for custom backgrounds.
   for(const [key,token] of Object.entries(panelTokens))root.style.setProperty(key,token);

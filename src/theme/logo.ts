@@ -235,7 +235,36 @@ async function updateNative(src: string) {
       pixels: pixels ?? null,
     });
 }
-export function syncLogo(v: VisualSettings, preview = false) {
+let savedIcon = "";
+let iconQueue = Promise.resolve();
+function syncSavedIcon(url: string) {
+  if (savedIcon === url || import.meta.env.DEV) return;
+  savedIcon = url;
+  iconQueue = iconQueue.then(async () => {
+    if (savedIcon !== url) return;
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Canvas unavailable");
+    const sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256];
+    const frames = new Uint8Array(sizes.reduce((total, n) => total + n * n * 4, 0));
+    let offset = 0;
+    for (const n of sizes) {
+      canvas.width = canvas.height = n;
+      ctx.drawImage(image, 0, 0, n, n);
+      frames.set(ctx.getImageData(0, 0, n, n).data, offset);
+      offset += n * n * 4;
+    }
+    if (savedIcon === url) await invoke("sync_saved_brand", frames);
+  }).catch(error => {
+    if (savedIcon === url) savedIcon = "";
+    console.warn("Falha ao sincronizar atalhos do Windows", error);
+  });
+}
+
+export function syncLogo(v: VisualSettings, preview = false, persistIcon = false) {
   const { id } = v.logo;
   const key = id === "auto" ? defaultMark : id;
   const fixed = id === "auto" && v.skin === "classic98" ? classicIcon : null;
@@ -258,6 +287,8 @@ export function syncLogo(v: VisualSettings, preview = false) {
   if (icon && icon.href !== next) icon.href = next;
   if (!("__TAURI_INTERNALS__" in window)) return;
   const src = fixed ?? logoArt(visual, key, true).url;
+  // A saved logo can match the last preview without having reached the shortcuts.
+  if (persistIcon) syncSavedIcon(src);
   if (nativeUrl === src) return;
   nativeUrl = src;
   clearTimeout(timer);

@@ -1,0 +1,8 @@
+SFTranslator 1.0.4
+
+Melhorias
+- Configurações — As seis abas têm a mesma largura. Tradução abre primeiro e Atualização fica no final, depois de Debug.
+
+Correções
+- Logo no Windows — A logo salva acompanha os atalhos da área de trabalho, do menu Iniciar e da barra de tarefas. Na primeira abertura, o aplicativo atualiza os atalhos fixados na 1.0.3.
+- Reabertura — Se o SFTranslator já estiver aberto ou na bandeja, o atalho traz a janela existente para frente.

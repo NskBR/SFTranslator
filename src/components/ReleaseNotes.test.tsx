@@ -32,7 +32,7 @@ it("opens history inline without changing the startup preference", () => {
   expect(localStorage.getItem("sftranslator-show-release-notes")).toBe("true");
 });
 it("shows notes once per installed version, and lists versions in numeric descending order", () => {
-  expect(releaseHistory[0].version).toBe("1.0.3");
+  expect(releaseHistory[0].version).toBe("1.0.4");
   const first = render(<ReleaseNotes version="1.0.2" />);
   expect(screen.getByRole("dialog").textContent).toContain("Unreal Engine");
   fireEvent.click(screen.getByRole("button", { name: "Entendi" }));

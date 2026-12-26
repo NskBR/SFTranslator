@@ -100,12 +100,17 @@ html[data-tone="dark"] .preferences .preference-tabs {
   padding: 0 10px;
   border-radius: var(--radius-sm);
 }
+.preference-tabs button {
+  flex: 1 0 0;
+  min-width: max-content;
+  isolation: isolate;
+}
 .preference-tabs button i {
+  z-index: -1;
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: var(--ember-soft);
-  box-shadow: inset 0 -2px var(--ember);
+  background: color-mix(in srgb, var(--ember) 28%, transparent);
   pointer-events: none;
 }
 .preference-tabs button:is([aria-current], :hover),
@@ -113,7 +118,7 @@ html[data-tone="dark"] .preferences .preference-tabs {
   color: var(--text);
 }
 .preference-tabs button[aria-current] svg {
-  color: var(--ember);
+  color: inherit;
 }
 .preferences .appearance-nav {
   display: flex;
