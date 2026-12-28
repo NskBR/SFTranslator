@@ -184,9 +184,15 @@ assert(
   Buffer.byteLength(JSON.stringify(catalog, null, 2)) + 1 <= 65536,
   "Catálogo excede 64 KiB",
 );
-if (secret || mode === "notes")
-  writeFileSync(manifest, JSON.stringify(catalog, null, 2) + "\n");
-else assert.deepEqual(previous, catalog);
+const latest = join(root, "latest.json");
+if (secret || mode === "notes") {
+  const body = JSON.stringify(catalog, null, 2) + "\n";
+  writeFileSync(manifest, body);
+  writeFileSync(latest, body);
+} else {
+  assert.deepEqual(previous, catalog);
+  assert.deepEqual(JSON.parse(readFileSync(latest, "utf8")), catalog);
+}
 console.log(
   "Catálogo assinado e conferido:",
   modules.map((m) => m.id + " " + m.version).join(", "),

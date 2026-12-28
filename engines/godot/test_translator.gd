@@ -112,6 +112,7 @@ func _run():
     root.add_child(speaker)
     if not check(not observer.controls.has(speaker.get_instance_id()), "speaker name"): return
     var speech = RichTextLabel.new()
+    speech.size = Vector2(400, 80)
     speech.add_text("Hello")
     root.add_child(speech)
     var page = RichTextLabel.new()

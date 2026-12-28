@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "modules": [
+    {
+      "id": "godot",
+      "version": "1.0.0",
+      "minApp": "1.1.0",
+      "files": [
+        {
+          "path": "godot/translator.gd",
+          "size": 16667,
+          "sha256": "9f8350976c20b070b8bfacce2659c8b00551d20a83b7b81d537e2bdeb8b97fd9"
+        },
+        {
+          "path": "godot/translator3.gd",
+          "size": 12542,
+          "sha256": "dbe182cbf7faa57cad53e0f50b5b910e8dfcc6c7f6a4d7c6d1a224877ea8f104"
+        }
+      ],
+      "signature": "x5M7iMZ2lrN1n3PH0U4bGJRN4L+/KZ82/ZVXGFP3KL6H+o4b3nIHTnqklqazdr+zk2Dlof4AXEjFlQcCm3iuAg=="
+    },
+    {
+      "id": "rpgmaker",
+      "version": "1.0.0",
+      "minApp": "1.1.0",
+      "files": [
+        {
+          "path": "rpgmaker/js/SFTranslator.js",
+          "size": 16970,
+          "sha256": "c3102d5b1a2ddff8c3ac63901f8dcb5ffdb9dcdc035862c1c97144fc48101cd0"
+        }
+      ],
+      "signature": "XmQVWxAnWd9mijKEkKy1n5OJnJ96E8UujFRoOBPjCo7XscKtBlMPPSSPwTi2u68oc4qjfaOw8fmAeqgL6QnDAA=="
+    },
+    {
+      "id": "unreal",
+      "version": "1.0.0",
+      "minApp": "1.1.0",
+      "files": [
+        {
+          "path": "unreal/observer.lua",
+          "size": 22894,
+          "sha256": "4af817ceaf319b5acde13c7e7a4c27945cd34046f3ddf804e276d2e580175eeb"
+        }
+      ],
+      "signature": "sofFJ5Axvl3ZR4mgJpol0Qw++Ps2NoeZnC1GOo1illBdRY+J5gIM+AzdX6acU9xrIU1GO40+Yi5iz7Vw8DqkDw=="
+    },
+    {
+      "id": "renpy",
+      "version": "1.0.0",
+      "minApp": "1.1.0",
+      "files": [
+        {
+          "path": "uat-renpy/game/uat_hook.rpy",
+          "size": 2168,
+          "sha256": "9da87f1fff4eeb5371a62d308282bc3869b55332ffdf876d7e2627d0c0fb2b0e"
+        },
+        {
+          "path": "uat-renpy/uat/uat_hook.py",
+          "size": 50089,
+          "sha256": "9714e2c2af9161221f2f74e9b84b08fb98b060753d1d2f7042e0477482c3076a"
+        },
+        {
+          "path": "uat-renpy/uat/uat_hook_legacy.py",
+          "size": 51281,
+          "sha256": "e1961b3612566a93a920336f8d5625446797ee13b86dc014b81f436c6cbcd2d1"
+        },
+        {
+          "path": "uat-renpy/uat/uat_log.py",
+          "size": 2747,
+          "sha256": "fde7af0fbd3d373b16efa2aa5ae0949e1c544047b68f6c0f85c5a6b24f106357"
+        },
+        {
+          "path": "uat-renpy/uat/uat_lt.py",
+          "size": 14754,
+          "sha256": "e7f7725740496f59b84d55da00af3bbdb2353cf232741c65e385bf6ebb3fa3ee"
+        }
+      ],
+      "signature": "vapQu10G/j5s+UxCZQLVjFHKTt8jslZN31q6sutDV0DOr7zM2NghfTxvOs2aHR4h5QzktmgrZnlCZKIwR0izBg=="
+    },
+    {
+      "id": "unity",
+      "version": "1.0.0",
+      "minApp": "1.1.0",
+      "files": [
+        {
+          "path": "uat-unity/loaders.json",
+          "size": 2410,
+          "sha256": "e00954746ad78bf4f30392e8076791430a0392c0a3c1e3d1b8261c4c832462f7"
+        }
+      ],
+      "signature": "rAYLW3SbtMzjm/Dp8LTYzz21qGeLlOiG/+LDb1OZpgNPC75uK8sH6kt3/W7uvTvqV7Ixxj1KvvWGb8AEXRmOBA=="
+    }
+  ],
+  "changelogs": {
+    "godot": [
+      {
+        "version": "1.0.0",
+        "additions": [
+          "Traduz diálogos, opções de resposta e dicas de interface em jogos Godot 3 e 4."
+        ]
+      }
+    ],
+    "rpgmaker": [
+      {
+        "version": "1.0.0",
+        "additions": [
+          "Traduz diálogos, escolhas e termos de menu pelo plugin de RPG Maker MV e MZ."
+        ]
+      }
+    ],
+    "unreal": [
+      {
+        "version": "1.0.0",
+        "additions": [
+          "Identifica textos em widgets UMG para tradução em jogos Unreal compatíveis."
+        ]
+      }
+    ],
+    "renpy": [
+      {
+        "version": "1.0.0",
+        "additions": [
+          "Integra a tradução de diálogos e menus às versões modernas e legadas do Ren’Py."
+        ]
+      }
+    ],
+    "unity": [
+      {
+        "version": "1.0.0",
+        "additions": [
+          "Define as versões e os arquivos de verificação do BepInEx e do XUnity para o instalador."
+        ]
+      }
+    ]
+  }
+}

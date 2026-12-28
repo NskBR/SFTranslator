@@ -1,6 +1,10 @@
 extends SceneTree
 
 func _init():
+    OS.set_environment("SFT_GODOT_PORT", "1")
+    OS.set_environment("SFT_GODOT_CACHE", "")
+    OS.set_environment("SFT_GODOT_FROM", "en")
+    OS.set_environment("SFT_GODOT_TO", "pb")
     call_deferred("run_tests")
 
 func run_tests():

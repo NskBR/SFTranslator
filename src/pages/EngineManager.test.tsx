@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 import {
+  act,
   cleanup,
+  renderHook,
   fireEvent,
   render,
   screen,
@@ -282,4 +284,33 @@ it("keeps malformed release notes out of the modal", async () => {
       .querySelector("dialog.engine-history .primary")
       ?.hasAttribute("disabled"),
   ).toBe(true);
+});
+
+it("checks one catalog every 20 seconds without installing or overlapping requests", async () => {
+  vi.useFakeTimers();
+  try {
+    let finish!: (modules: unknown[]) => void;
+    const api = vi.mocked(invoke)
+      .mockResolvedValueOnce([local])
+      .mockResolvedValueOnce([local])
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValue([]);
+    const { result, unmount } = renderHook(() => useEngineCatalog());
+    await act(async () => {});
+    await act(() => vi.advanceTimersByTimeAsync(19_999));
+    expect(api).toHaveBeenCalledTimes(2);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(api).toHaveBeenLastCalledWith("engine_modules", { action: "poll", id: undefined });
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(api).toHaveBeenCalledTimes(3);
+    await act(async () => { finish([update]); });
+    expect(result.current.modules).toEqual([update]);
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(result.current.modules).toEqual([update]);
+    unmount();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(api.mock.calls.map(([, args]) => (args as {action: string}).action)).toEqual(["list", "auto", "poll", "poll"]);
+  } finally {
+    vi.useRealTimers();
+  }
 });

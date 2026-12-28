@@ -10,6 +10,8 @@ import queue
 import shutil
 from pathlib import Path
 
+from libre_config import _argos_code, _config_code, endpoint, server_args
+
 os.environ.setdefault("LT_API_KEYS", "")
 os.environ["PYTHONIOENCODING"] = "utf-8"
 
@@ -48,7 +50,8 @@ UAT_DIR = _find_uat_dir()
 def _load_config():
     try:
         with open(os.path.join(UAT_DIR, "uat_config.json"), "r", encoding="utf-8") as f:
-            return json.load(f)
+            cfg = json.load(f)
+            return cfg if isinstance(cfg, dict) else {}
     except Exception:
         return {}
 
@@ -58,19 +61,6 @@ def _save_config(cfg):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
-
-
-def _argos_code(code):
-    value = str(code or "").strip().lower().replace("_", "-")
-    if value in ("pt-br", "pb"):
-        return "pb"
-    if value in ("pt-pt", "pt"):
-        return "pt"
-    return value.split("-")[0]
-
-
-def _config_code(code):
-    return "pt-BR" if code == "pb" else code
 
 
 def _safe_pair(source, target):
@@ -101,11 +91,6 @@ if MODELS:
     os.makedirs(PACKAGES_DIR, exist_ok=True)
     os.environ["XDG_DATA_HOME"] = MODELS
     os.environ["ARGOS_PACKAGES_DIR"] = os.path.join(MODELS, "argos-translate", "packages")
-    try:
-        from minisbd import models as _msbd
-        _msbd.cache_dir = os.environ.get('UAT_SBD_DIR') or os.path.join(MODELS, "minisbd")
-    except Exception:
-        pass
 
 
 def _installed_models():
@@ -642,50 +627,10 @@ def _launcher_menu(game):
             print("Opcao invalida.")
 
 
-def _load_only():
-    """Idiomas a pre-carregar, a partir da config do UAT."""
-    langs = set()
-    try:
-        with open(os.path.join(UAT_DIR, "uat_config.json"), "r", encoding="utf-8") as f:
-            cfg = json.load(f)
-        src = cfg.get("source_language", "en")
-        tgt = cfg.get("target_language", "pt-BR")
-        langs.add(_argos_code(src))
-        langs.add(_argos_code(tgt))
-        if cfg.get("flow_mode") == "chain":
-            langs.add(_argos_code(cfg.get("intermediate_language", "en")))
-    except Exception:
-        pass
-    return ",".join(sorted(langs))
-
-
-def _endpoint():
-    try:
-        with open(os.path.join(UAT_DIR, "uat_config.json"), "r", encoding="utf-8") as f:
-            cfg = json.load(f)
-        return cfg.get("local", {}).get("endpoint", "http://127.0.0.1:5000/translate")
-    except Exception:
-        return "http://127.0.0.1:5000/translate"
-
-
-def _port():
-    p = os.environ.get("LT_PORT")
-    if p:
-        try:
-            return int(p)
-        except Exception:
-            pass
-    from urllib.parse import urlparse
-    try:
-        return urlparse(_endpoint()).port or 5000
-    except Exception:
-        return 5000
-
-
 def _server_ready(timeout=1.5):
     try:
         r = urllib.request.urlopen(
-            urllib.request.Request(_endpoint(), method="GET"), timeout=timeout)
+            urllib.request.Request(endpoint(_load_config()), method="GET"), timeout=timeout)
         s = r.getcode()
         r.close()
         return (s or 500) < 500
@@ -703,11 +648,11 @@ def _run_server():
         import libretranslate.init
         libretranslate.init.boot = lambda *args, **kwargs: None
     from libretranslate import main
-    sys.argv = [
-        "libretranslate", "--host", "127.0.0.1",
-        "--port", str(_port()),
-        "--load-only", _load_only(),
-    ]
+    if MODELS:
+        # Argos resets the MiniSBD directory when its translation module loads.
+        from minisbd import models as _msbd
+        _msbd.cache_dir = os.environ.get("UAT_SBD_DIR") or os.path.join(MODELS, "minisbd")
+    sys.argv = server_args(_load_config(), os.environ.get("LT_PORT"))
     main()
 
 

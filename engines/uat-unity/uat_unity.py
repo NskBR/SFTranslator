@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 #
-# uat_unity.py - UAT-Unity (Universal Auto Translator for Unity) - MODULO UNIFICADO.
+# uat_unity.py - UAT-Unity (Universal Auto Translator for Unity).
 #
 # Pasta UAT-UNITY colada DENTRO da pasta do jogo:
 #   Jogo/UAT-UNITY/
@@ -51,8 +51,10 @@ import urllib.parse
 import urllib.error
 import http.server
 import re as _re
-import regex as _regex
-from functools import lru_cache
+from argos_text import (
+    _argos_code, _config_code, _source_script_mismatch,
+    _translate_preserving_emoji, translate_content,
+)
 import unicodedata
 
 # Jogos japoneses/chineses frequentemente vivem em caminhos que nao cabem na
@@ -202,13 +204,14 @@ os.environ['XDG_CONFIG_HOME'] = os.path.join(MODELS_DIR, 'config')
 os.environ['XDG_CACHE_HOME'] = os.path.join(MODELS_DIR, 'cache')
 os.environ['ARGOS_PACKAGES_DIR'] = PACKAGES_DIR
 os.environ.setdefault('ARGOS_DEVICE_TYPE', 'cpu')
+import argostranslate.package as _apackage
+import argostranslate.translate as _atranslate
+# Argos initializes its own MiniSBD directory during import.
 try:
     from minisbd import models as _msbd
     _msbd.cache_dir = os.environ.get('UAT_SBD_DIR') or os.path.join(MODELS_DIR, 'minisbd')
 except Exception:
     pass
-import argostranslate.package as _apackage
-import argostranslate.translate as _atranslate
 try:
     from langdetect import DetectorFactory as _DetectorFactory
     from langdetect import detect_langs as _detect_langs
@@ -281,25 +284,6 @@ def server_port():
 # =========================================================================
 # GERENCIAMENTO DE MODELOS ARGOS
 # =========================================================================
-def _argos_code(code):
-    '''Codigo Argos/argostranslate. pt-BR/pb -> pb ; pt-PT/pt -> pt.'''
-    v = str(code or '').strip().lower()
-    if v in ('pt-br', 'pt_br', 'pb', 'brasil', 'br'):
-        return 'pb'
-    if v in ('pt-pt', 'pt_pt'):
-        return 'pt'
-    if v == 'pt':
-        return 'pt'
-    return v.split('-')[0] if v else 'en'
-
-def _config_code(code):
-    '''Codigo pro config do XUnity: pb -> pt-BR ; pt -> pt.'''
-    if code == 'pb':
-        return 'pt-BR'
-    if code == 'pt':
-        return 'pt'
-    return code
-
 def installed_models():
     '''dict {(src,tgt): {from,to,version}} dos pacotes Argos instalados.'''
     out = {}
@@ -463,92 +447,6 @@ def cache_path():
 # =========================================================================
 _translate_lock = threading.Lock()
 _language_mismatch_warnings = set()
-_inline_image = r'(?i:<(?:sprite|quad|img)\b[^<>]*>)'
-_emoji_grapheme = _regex.compile(_inline_image + r'|\X')
-_emoji_codepoint = _regex.compile(
-    _inline_image + r'|[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Co}\u20e3\u2300-\u23ff\u2600-\u27bf]'
-)
-
-
-@lru_cache(maxsize=4)
-def _term_pattern(keys):
-    def literal(key):
-        left = r'(?<!\w)' if key[0].isascii() and key[0].isalnum() else ''
-        right = r'(?!\w)' if key[-1].isascii() and key[-1].isalnum() else ''
-        return left + _regex.escape(key) + right
-    return _regex.compile(_inline_image + '|' + '|'.join(literal(k) for k in sorted(keys, key=len, reverse=True)) + r'|\X')
-
-
-def _translate_preserving_emoji(text, translate, terms=None):
-    """Protect game symbols and longest matching literal terms across both stages."""
-    terms = terms or {}
-    if not terms and not _emoji_codepoint.search(text):
-        return translate(text)
-    matcher = _term_pattern(tuple(terms)) if terms else _emoji_grapheme
-    graphemes = matcher.findall(text)
-    def protected(part):
-        return part in terms or _emoji_codepoint.search(part)
-    def render(part):
-        return part if _emoji_codepoint.search(part) else terms.get(part, part)
-    emoji = [render(part) for part in graphemes if protected(part)]
-    if not emoji:
-        return translate(text)
-    if all(protected(part) or part.isspace() for part in graphemes):
-        return True, ''.join(map(render, graphemes))
-
-    marker_prefix = 'UATEMOJI'
-    while marker_prefix in text:
-        marker_prefix += 'X'
-    markers = [f'{marker_prefix}{index}' for index in range(len(emoji))]
-    parts = []
-    index = 0
-    for part in graphemes:
-        if protected(part):
-            parts.append(markers[index])
-            index += 1
-        else:
-            parts.append(part)
-    ok, translated = translate(''.join(parts))
-    if not ok:
-        return False, text
-    pattern = _regex.compile(marker_prefix + r'[0-9]+')
-    if pattern.findall(translated) == markers:
-        originals = dict(zip(markers, emoji))
-        return True, pattern.sub(lambda m: originals[m.group()], translated)
-
-    # Some models drop placeholders. Translate the text spans separately so
-    # the original emoji and their order cannot be lost in that case.
-    result = []
-    span = []
-    for part in graphemes + ['']:
-        if part and not protected(part):
-            span.append(part)
-            continue
-        if span:
-            original = ''.join(span)
-            if original.strip():
-                leading = len(original) - len(original.lstrip())
-                trailing = len(original) - len(original.rstrip())
-                core = original[leading:len(original) - trailing if trailing else None]
-                span_ok, rendered = translate(core)
-                if not span_ok:
-                    return False, text
-                result.append(original[:leading] + rendered +
-                              (original[-trailing:] if trailing else ''))
-            else:
-                result.append(original)
-            span.clear()
-        if part:
-            result.append(render(part))
-    return True, ''.join(result)
-
-def _source_script_mismatch(text, source):
-    """Não envie texto CJK a um modelo configurado como inglês."""
-    if source != 'en':
-        return False
-    return any('\u3400' <= char <= '\u9fff' or '\u3040' <= char <= '\u30ff'
-               or '\uac00' <= char <= '\ud7af' for char in text)
-
 def _ensure_pair_loaded(src, tgt):
     src, tgt = _argos_code(src), _argos_code(tgt)
     if (src, tgt) not in installed_models():
@@ -593,18 +491,10 @@ def translate_text(text, from_code, to_code, *, warmup=False):
                     _language_mismatch_warnings.add(key)
                     _log('[translate] texto CJK recebido no fluxo EN -> {}. Corrija o idioma original no editor; texto preservado.'.format(target))
                 return text
-            def translate_span(span):
-                if cfg.get('flow_mode') == 'chain':
-                    middle = _argos_code(cfg.get('intermediate_language', 'en'))
-                    first_ok, intermediate = _translate_pair(span, source, middle)
-                    if not first_ok:
-                        return False, span
-                    return _translate_pair(intermediate, middle, target)
-                return _translate_pair(span, source, target)
-
-            ok, translated = _translate_preserving_emoji(text, translate_span, None if warmup else cfg.get("sft_terms"))
+            ok, translated = translate_content(
+                text, source, target, cfg, _translate_pair, warmup=warmup)
             if ok:
-                return unicodedata.normalize('NFC', translated)
+                return translated
             if not warmup:
                 _log('[METRIC] failed_words={}'.format(len(text.split())))
             return text

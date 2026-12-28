@@ -1,6 +1,6 @@
 # Módulos de tradução do SFTranslator 1.1.0
 
-A aba **Motores** mostra o estado dos componentes, as versões e as ações de cada módulo. A consulta usa [o manifesto no GitHub Raw](https://raw.githubusercontent.com/NskBR/SFTranslator/refs/heads/codex/sftranslator-tauri/engines/manifest.json) da branch `codex/sftranslator-tauri`. Mudar essa origem exige atualizar o cliente.
+A aba **Motores** mostra o estado dos componentes, as versões e as ações de cada módulo. A consulta usa [o manifesto no GitHub Raw](https://raw.githubusercontent.com/NskBR/SFTranslator/refs/heads/codex/sftranslator-tauri/engines/latest.json) da branch `codex/sftranslator-tauri`. Mudar essa origem exige atualizar o cliente.
 
 | Motor | Conteúdo atualizável |
 | --- | --- |
@@ -18,7 +18,7 @@ A lista completa de arquivos fica em `scripts/engine-catalog.mjs` e em `src-taur
 2. Aumente `version` no `engine.json` da pasta correspondente. Use três números, como `1.0.1`. Ajuste `minApp` se a correção exigir uma versão mais recente do SFTranslator.
 3. Atualize o `changelog.json` do motor conforme a seção de histórico abaixo. Na raiz do projeto, no perfil do Windows usado para assinar, execute `npm run engines:sign`. Confira o diff do manifesto e dos arquivos antes de publicar.
 4. Rode `npm run engines:check` e `node --test scripts/engine-catalog.test.mjs`. A validação dispensa a chave privada.
-5. Envie os arquivos, os respectivos `engine.json`, `changelog.json` e `engines/manifest.json` juntos no mesmo commit para a branch acima. Na primeira publicação inclua também `engines/catalog.pub`. O GitHub Actions confere os arquivos. A publicação no Raw ocorre com o push e independe do resultado da verificação do Actions.
+5. Envie os arquivos, os respectivos `engine.json`, `changelog.json`, `engines/manifest.json` e `engines/latest.json` juntos no mesmo commit para a branch acima. Na primeira publicação inclua também `engines/catalog.pub`. O GitHub Actions confere os arquivos. A publicação no Raw ocorre com o push e independe do resultado da verificação do Actions.
 6. No app, abra **Motores**, verifique atualizações, instale e teste. Se o Raw ainda servir arquivos de versões diferentes, o app recusará o conteúdo. Aguarde a propagação e verifique novamente. Para desfazer uma publicação, republique o conteúdo corrigido com uma versão superior.
 
 ## Assinatura e recuperação
@@ -29,7 +29,7 @@ Cada assinatura cobre o identificador, a versão, a versão mínima do app e a l
 
 ## Funcionamento offline
 
-Ao iniciar, o app lê o estado local e consulta o catálogo no máximo uma vez a cada seis horas. Consultas manuais respeitam 30 segundos entre tentativas. O contador azul em Motores indica quantas atualizações compatíveis estão disponíveis. Clicar na linha azul destaca o motor no gerenciador. A instalação depende de ação do usuário. As sessões precisam estar encerradas para ativar, remover ou reverter um módulo.
+Ao iniciar, o app lê o estado local e consulta `engines/latest.json`. A interface agenda uma consulta a cada 20 segundos para todos os motores juntos. Uma operação em andamento adia a próxima consulta. Com ETag, o servidor pode responder com HTTP 304 sem reenviar o catálogo. O cache do GitHub Raw pode atrasar a exibição de uma publicação. Se a rede falhar, o último catálogo validado continua disponível. O contador azul em Motores indica quantas atualizações compatíveis estão disponíveis. Clicar na linha azul destaca o motor no gerenciador. A instalação depende de ação do usuário. As sessões precisam estar encerradas para ativar, remover ou reverter um módulo.
 
 A pasta `engine-modules` nos dados do aplicativo guarda o catálogo e, por motor, a cópia baixada ativa e até uma anterior. A troca usa arquivo temporário e renomeação. Voltar à versão anterior exige uma cópia válida. Remover o módulo baixado reativa a versão integrada e exclui as duas cópias locais. Jogos, modelos e caches de tradução ficam separados. Um módulo inválido ou mais antigo que a base integrada é ignorado. O uso offline pressupõe que os demais componentes necessários ao jogo já estejam instalados.
 
@@ -79,6 +79,15 @@ Mantenha o arquivo `changelog.json` ao lado de cada `engine.json`. Adicione cada
 ]
 ```
 
-O comando `npm run engines:sign` inclui os históricos em `manifest.json`. Para corrigir somente o texto, execute `node scripts/engine-catalog.mjs notes` e depois `npm run engines:check`. O limite do catálogo completo é 64 KiB. As notas são metadados em texto simples fora da assinatura dos módulos. Elas não determinam versões disponíveis, URLs ou permissões de instalação.
+O comando `npm run engines:sign` gera `latest.json` com os históricos e mantém uma cópia idêntica em `manifest.json` para clientes antigos. A verificação falha se os catálogos divergirem. Para corrigir somente o texto, execute `node scripts/engine-catalog.mjs notes` e depois `npm run engines:check`. O limite do catálogo completo é 64 KiB. As notas são metadados em texto simples fora da assinatura dos módulos. Elas não determinam versões disponíveis, URLs ou permissões de instalação.
 
 O gerenciador usa o catálogo em cache ou as notas integradas quando não há histórico remoto. Abra **Mais opções → Histórico de versões** para consultar as notas ou **Ver alterações** para revisar uma atualização. A confirmação de reversão lista as alterações das versões entre a atual e a de destino.
+
+
+## Validação dos servidores pelo fonte
+
+O adaptador de Unity, também usado por Godot, Unreal e RPG Maker, delega a tradução direta e em duas etapas a `uat-unity/argos_text.py`. O módulo preserva símbolos e termos do glossário. O servidor do Ren’Py usa `uat-renpy/uat/libre_config.py` para selecionar idiomas e porta do LibreTranslate. Mantenha esses arquivos ao lado dos respectivos scripts de inicialização.
+
+Execute `python scripts/test-translation-core.py` em um ambiente com `regex`. Para incluir inferência local, use um ambiente com Argos e MiniSBD, defina `ARGOS_PACKAGES_DIR` com os pacotes JA → EN e EN → PB, `UAT_SBD_DIR` com os modelos de segmentação e `SFT_TEST_MODELS=1`. O teste bloqueia conexões de rede durante a inferência. Ele não inicia servidores ou jogos.
+
+As mudanças nos servidores só chegam à produção em novos pacotes nativos. A consulta de `latest.json` cobre os módulos de cada motor. As versões dos pacotes nativos permanecem vinculadas ao desktop.

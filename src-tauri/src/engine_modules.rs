@@ -211,6 +211,10 @@ fn download(client: &reqwest::blocking::Client, path: &str, max: usize) -> Resul
         .map_err(error)?
         .error_for_status()
         .map_err(error)?;
+    response_text(response, max)
+}
+
+fn response_text(response: reqwest::blocking::Response, max: usize) -> Result<String, String> {
     let mut data = String::new();
     response
         .take((max * 2 + 1) as u64)
@@ -233,21 +237,59 @@ fn client() -> Result<reqwest::blocking::Client, String> {
 fn cached() -> Option<Catalog> {
     parse(&read(&root().ok()?.join("catalog.json"), 65536).ok()?).ok()
 }
-fn refresh(manual: bool) -> Result<(), String> {
-    let attempt = root()?.join("checked");
-    let age = fs::metadata(&attempt)
-        .and_then(|m| m.modified())
-        .ok()
-        .and_then(|t| t.elapsed().ok());
-    if age.is_some_and(|age| age.as_secs() < if manual { 30 } else { 21600 }) {
-        return if manual {
-            Err("Aguarde 30 segundos entre consultas.".into())
-        } else {
-            Ok(())
-        };
+#[derive(Default)]
+struct PollState {
+    last: Option<std::time::Instant>,
+    etag: Option<reqwest::header::HeaderValue>,
+    client: Option<reqwest::blocking::Client>,
+}
+
+// Keep network latency out of the installation lock.
+fn refresh(manual: bool) -> Result<bool, String> {
+    static POLL: OnceLock<Mutex<PollState>> = OnceLock::new();
+    let mut state = POLL
+        .get_or_init(Default::default)
+        .try_lock()
+        .map_err(|_| "Consulta de motores em andamento.")?;
+    // The UI owns the 20 s cadence. Debounce duplicate calls without skipping
+    // a full cycle for a timer that fires a few milliseconds early.
+    if state
+        .last
+        .is_some_and(|t| t.elapsed() < Duration::from_secs(2))
+    {
+        if manual {
+            return Err("Aguarde um instante antes de consultar novamente.".into());
+        }
+        return Ok(false);
     }
-    write(&attempt, b"1")?;
-    let text = download(&client()?, "manifest.json", 65536)?;
+    state.last = Some(std::time::Instant::now());
+    if state.client.is_none() {
+        state.client = Some(client()?);
+    }
+    let path = root()?.join("catalog.json");
+    let mut req = state
+        .client
+        .as_ref()
+        .unwrap()
+        .get(format!("{BASE}latest.json"))
+        .timeout(Duration::from_secs(12));
+    if let Some(tag) = state.etag.as_ref().filter(|_| path.is_file()) {
+        req = req.header(reqwest::header::IF_NONE_MATCH, tag.clone());
+    }
+    let response = req
+        .send()
+        .map_err(error)?
+        .error_for_status()
+        .map_err(error)?;
+    if response.status() == reqwest::StatusCode::NOT_MODIFIED {
+        return Ok(false);
+    }
+    let tag = response.headers().get(reqwest::header::ETAG).cloned();
+    let text = response_text(response, 65536)?;
+    if read(&path, 65536).ok().as_deref() == Some(text.as_str()) && cached().is_some() {
+        state.etag = tag;
+        return Ok(false);
+    }
     let new = parse(&text)?;
     let last = cached().unwrap_or(parse(BUILTIN)?);
     for (spec, old) in new.modules.iter().zip(&last.modules) {
@@ -257,7 +299,9 @@ fn refresh(manual: bool) -> Result<(), String> {
             return Err("O catálogo recebido é anterior ou conflitante.".into());
         }
     }
-    write(&root()?.join("catalog.json"), text.as_bytes())
+    write(&path, text.as_bytes())?;
+    state.etag = tag;
+    Ok(true)
 }
 
 fn status() -> Result<Vec<Value>, String> {
@@ -413,13 +457,16 @@ pub async fn engine_modules(action: String, id: Option<String>) -> Result<Vec<Va
         if action == "list" {
             return status();
         }
-        let _lock = JOB
-            .try_lock()
-            .map_err(|_| "Já existe uma operação em andamento.")?;
-        match action.as_str() {
-            "refresh" => refresh(true)?,
-            "auto" => refresh(false)?,
-            _ => change(id.as_deref().ok_or("Escolha um motor.")?, &action)?,
+        if matches!(action.as_str(), "refresh" | "auto" | "poll") {
+            let changed = refresh(action == "refresh")?;
+            if action == "poll" && !changed {
+                return Ok(Vec::new());
+            }
+        } else {
+            let _lock = JOB
+                .try_lock()
+                .map_err(|_| "Já existe uma operação em andamento.")?;
+            change(id.as_deref().ok_or("Escolha um motor.")?, &action)?;
         }
         status()
     })

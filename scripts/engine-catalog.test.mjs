@@ -24,7 +24,7 @@ test("accepts a clean checkout and rejects changes to the payload, version or si
   };
   const script = "scripts/engine-catalog.mjs";
   const manifest = "engines/manifest.json";
-  [script, manifest, "engines/catalog.pub"].forEach(copy);
+  [script, manifest, "engines/latest.json", "engines/catalog.pub"].forEach(copy);
   const catalog = JSON.parse(readFileSync(join(root, manifest), "utf8"));
   for (const m of catalog.modules) {
     const dir = "engines/" + m.files[0].path.split("/")[0];
@@ -40,6 +40,9 @@ test("accepts a clean checkout and rejects changes to the payload, version or si
     assert.equal(r.status, ok ? 0 : 1, r.stderr);
   }
   check(true);
+  writeFileSync(join(dest, "engines/latest.json"), "{}");
+  check(false);
+  copy("engines/latest.json");
   const notes = "engines/" + catalog.modules[0].files[0].path.split("/")[0] + "/changelog.json";
   writeFileSync(join(dest, notes), JSON.stringify([{version:catalog.modules[0].version,additions:["Texto divergente"]}]));
   check(false);

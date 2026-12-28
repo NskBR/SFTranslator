@@ -53,8 +53,25 @@ export function useEngineCatalog(enabled = true) {
   }, [enabled, busy]);
   useEffect(() => {
     if (!enabled || busy) return;
-    const timer = window.setTimeout(() => setBusy("auto"), 6 * 60 * 60 * 1000);
-    return () => window.clearTimeout(timer);
+    let active = true;
+    let pending = false;
+    const timer = window.setInterval(async () => {
+      if (pending) return;
+      pending = true;
+      try {
+        const result = await request("poll");
+        if (active && result.length) setModules(result);
+        if (active) fail((old) => old.startsWith("Catálogo indisponível") ? "" : old);
+      } catch {
+        // Keep the last verified catalog when offline.
+      } finally {
+        pending = false;
+      }
+    }, 20_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
   }, [enabled, busy]);
   return { modules, setModules, busy, setBusy, error, fail };
 }
