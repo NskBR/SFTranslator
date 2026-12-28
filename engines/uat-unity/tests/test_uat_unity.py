@@ -580,6 +580,20 @@ class SafetyTests(unittest.TestCase):
         finally:
             uat.GAME_DIR = old_game_dir
 
+    def test_existing_long_panel_settings(self):
+        with tempfile.TemporaryDirectory() as game, patch.object(uat, 'GAME_DIR', game):
+            ini = uat.patch_autotranslator_ini('en', 'pb')
+            with open(ini, 'w', encoding='utf-8') as f:
+                f.write('[Behaviour]\nMaxCharactersPerTranslation=200\nIgnoreWhitespaceInDialogue=True\nHandleRichText=True\n')
+            for _ in range(2):
+                uat.patch_autotranslator_ini('en', 'pb')
+                with open(ini, encoding='utf-8') as f:
+                    content = f.read()
+                self.assertEqual(content.count('MaxCharactersPerTranslation='), 1)
+                self.assertIn('MaxCharactersPerTranslation=2500', content)
+                self.assertIn('IgnoreWhitespaceInDialogue=False', content)
+                self.assertIn('HandleRichText=True', content)
+
     def test_ini_uses_translate_endpoint(self):
         old_game_dir = uat.GAME_DIR
         try:

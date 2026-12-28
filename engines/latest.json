@@ -143,17 +143,17 @@
   "components": [
     {
       "id": "argos",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "minApp": "1.1.1",
-      "notes": "Preserva a numeração das opções, os ícones e as teclas. Corrige comandos de combate em português e recupera entradas de interface danificadas no cache do Unity com backup.",
+      "notes": "Unity · Traduz painéis de ajuda e notas de atualização de até 2.500 caracteres. Preserva linhas, atalhos e quantidades e melhora os nomes dos controles em português.",
       "package": {
-        "sha256": "06a8da8e8b0d5a9af8cd2a60d88d94f33e1967263ee483785363b3dfb109af10",
-        "tree": "c0e9213c9a84feffa05a767cd46804bf1a8fc0f6b6f5e656c0024643bed23e40",
-        "size": 79643642,
-        "unpacked": 216461157,
+        "sha256": "cfad634c70099cffe9bfead3f5bfab6658993c20138810339b0ff2a2761a382b",
+        "tree": "8aca1821286da2df41767deb05c4df737be567a3e038dd66edb4abea29248752",
+        "size": 79643061,
+        "unpacked": 216462421,
         "files": 1843
       },
-      "signature": "N3BQUL2m+a8Inc5oL3T6cEJL70vlOROeqa1YDbgTd+rfe2UHxIWSSBtVbh4+kG58GLYD/08YEIq/+C2EQtkbAg=="
+      "signature": "JcWFqcXCL/GSchkDj64pYftFccwOmkfsahW4TmtVVRb1CgBV5ytDKuqCvPEXTMFWEG0OOQf1bYzodoR3ZlyhBQ=="
     }
   ]
 }

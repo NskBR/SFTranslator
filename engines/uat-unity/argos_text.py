@@ -114,7 +114,21 @@ def _source_script_mismatch(text, source):
 # Keep list markers and rich text syntax out of both translation stages.
 _numbered = _regex.compile(r'^([ \t]*(?:\d{1,4}[.)、]|\(\d{1,4}\))[ \t]+)(.*)$')
 _control = _regex.compile(r'(?i:shift|ctrl|alt|esc|tab|f(?:[1-9]|1[012]))')
+_shortcut = _regex.compile(
+    r'(?i)^([ \t]*)((?:(?:ctrl|alt|shift)\s*\+\s*)*)'
+    r'(F(?:[1-9]|1[0-9]|2[0-4])|(?:double )?(?:left|right|middle) (?:mouse|click)(?: button)?|right click with items picked up|click|press \d+(?:-\d+)?)'
+    r'( \(hold\))?([ \t]*:[ \t]*)(.+)$')
+_mouse_pb = {
+    "right click with items picked up": "Clique direito com itens na mão",
+    "middle mouse": "Botão do meio", "right mouse": "Botão direito", "left mouse": "Botão esquerdo",
+    "right click": "Clique direito", "left click": "Clique esquerdo", "click": "Clique",
+    "double left click": "Clique duplo esquerdo", "double right click": "Clique duplo direito",
+}
 _labels = {
+    "cheat menu": "Menu de trapaças", "screenshot mode": "Modo de captura de tela",
+    "drop": "Soltar", "possess": "Possuir", "swap": "Trocar",
+    "grab half stack": "Pegar metade da pilha", "fill stack": "Completar pilha",
+    "switch slot with hotbar": "Trocar espaço na barra de atalhos",
     "attack": "Atacar", "melee": "Ataque corpo a corpo", "dash": "Arrancada",
     "dodge": "Esquiva", "dash/dodge": "Arrancada/Esquiva", "sneak": "Esgueirar-se",
     "constitution": "Constituição", "strength": "Força", "agility": "Agilidade",
@@ -150,6 +164,21 @@ def _ui_text(text, source, target, terms, translate):
         if match:
             parts.append(match[1])
             line = match[2]
+        shortcut = _shortcut.match(line) if source == "en" and line.strip() not in terms else None
+        if shortcut:
+            indent, modifiers, key, hold, separator, line = shortcut.groups('')
+            if target in ("pb", "pt"):
+                key = _mouse_pb.get(key.lower(), key)
+                key = _regex.sub(r'(?i)^press ', 'Pressione ', key)
+                hold = ' (segurar)' if hold else ''
+            parts.extend((indent, modifiers, key, hold, separator))
+            count = _regex.fullmatch(r'(.+?)([ \t]+\d+[ \t]*)', line)
+            if count and line.strip() not in terms and not _rich.search(line):
+                ok, rendered = segment(count[1])
+                if not ok:
+                    return False, text
+                parts.extend((rendered, count[2]))
+                continue
         offset = 0
         for token in _rich.finditer(line):
             ok, rendered = segment(line[offset:token.start()])

@@ -35,6 +35,14 @@ class ServerTests(unittest.TestCase):
             "Hello ❤️", "en", "pb", {}, lambda *_: (True, "Olá"))
         self.assertEqual(result, (True, "Olá ❤️"))
 
+    def test_long_controls_panel(self):
+        def pair(text, *_):
+            return True, text.upper()
+        panel = "F1: Screenshot Mode\r\n\r\nMiddle Mouse (Hold): Drag to move ally\r\nCtrl + Right Click: Grab half stack\r\nRight Click with items picked up: Drop 1\r\n" * 2
+        ok, out = argos_text.translate_content(panel, "en", "pb", {}, pair)
+        self.assertTrue(ok)
+        self.assertEqual(out, "F1: Modo de captura de tela\r\n\r\nBotão do meio (segurar): DRAG TO MOVE ALLY\r\nCtrl + Clique direito: Pegar metade da pilha\r\nClique direito com itens na mão: Soltar 1\r\n" * 2)
+
     def test_ui_labels(self):
         def pair(text, *_):
             self.assertEqual(text, "Labor")

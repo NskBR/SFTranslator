@@ -74,8 +74,8 @@ EnableTextMesh=False
 EnableFairyGUI=True
 
 [Behaviour]
-MaxCharactersPerTranslation=400
-IgnoreWhitespaceInDialogue=True
+MaxCharactersPerTranslation=2500
+IgnoreWhitespaceInDialogue=False
 MinDialogueChars=20
 ForceSplitTextAfterCharacters=0
 CopytoClipboard=False

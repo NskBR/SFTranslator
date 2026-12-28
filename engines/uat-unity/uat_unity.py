@@ -1279,6 +1279,9 @@ def patch_autotranslator_ini(src, tgt):
     else:
         content = _set_ini(content, 'Service', 'FallbackEndpoint', 'GoogleTranslateV2')
     content = _set_ini(content, 'Custom', 'Url', 'http://127.0.0.1:{}/translate'.format(server_port()))
+    # Long help panels need the full XUnity limit and separate lines for Argos.
+    content = _set_ini(content, 'Behaviour', 'MaxCharactersPerTranslation', '2500')
+    content = _set_ini(content, 'Behaviour', 'IgnoreWhitespaceInDialogue', 'False')
     cfg = load_config()
     flow = [_argos_code(src)]
     if cfg.get('flow_mode') == 'chain':
