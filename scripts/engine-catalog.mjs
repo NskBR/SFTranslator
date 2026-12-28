@@ -46,7 +46,7 @@ function dpapi(operation, input) {
   );
 }
 let secret;
-if (mode === "init" || mode === "sign") {
+if (mode === "init" || mode === "sign" || mode === "component") {
   const dir = join(process.env.LOCALAPPDATA, "SFTranslator", "publisher");
   const path = join(dir, "engines.ed25519.dpapi");
   if (mode === "init") {
@@ -79,7 +79,7 @@ if (mode === "init" || mode === "sign") {
   });
 }
 assert(
-  ["check", "sign", "notes"].includes(mode),
+  ["check", "sign", "notes", "component"].includes(mode),
   "Use init, sign, notes ou check.",
 );
 const key = createPublicKey({
@@ -132,9 +132,10 @@ const modules = Object.entries(layout).map(([id, paths]) => {
       "Aumente a versão de " + id + " em engine.json antes de assinar.",
     );
   }
-  m.signature = secret
-    ? sign(null, message(m), secret).toString("base64")
-    : old?.signature;
+  m.signature =
+    mode === "sign"
+      ? sign(null, message(m), secret).toString("base64")
+      : old?.signature;
   assert(
     m.signature &&
       verify(null, message(m), key, Buffer.from(m.signature, "base64")),
@@ -179,7 +180,85 @@ for (const { id, version } of modules) {
   }
   changelogs[id] = notes;
 }
+const ids = ["argos", "renpy", "minisbd", "ue4ss"];
+const components = [...(previous.components ?? [])];
+const semver = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+function nativeMessage({ id, version, minApp, package: p, notes }) {
+  assert(ids.includes(id) && semver.test(version) && semver.test(minApp));
+  assert(typeof notes === "string" && Buffer.byteLength(notes) <= 2048);
+  for (const digest of [p.sha256, p.tree])
+    assert(/^[a-f0-9]{64}$/.test(digest));
+  for (const [v, limit] of [
+    [p.size, 536870912],
+    [p.unpacked, 2147483648],
+    [p.files, 50000],
+  ])
+    assert(Number.isSafeInteger(v) && v > 0 && v <= limit);
+  return Buffer.from(
+    [
+      "SFTranslator/native/windows-x64/1",
+      id,
+      version,
+      minApp,
+      p.sha256,
+      p.tree,
+      p.size,
+      p.unpacked,
+      p.files,
+      notes,
+    ].join("\n"),
+  );
+}
+function checkNative(c) {
+  assert(
+    verify(null, nativeMessage(c), key, Buffer.from(c.signature, "base64")),
+    "Assinatura inválida para " + c.id,
+  );
+}
+assert.equal(new Set(components.map((c) => c.id)).size, components.length);
+components.forEach(checkNative);
+if (mode === "component") {
+  const [id, version, minApp, notes] = process.argv.slice(3);
+  assert(
+    ids.includes(id) &&
+      semver.test(version) &&
+      semver.test(minApp) &&
+      notes?.trim(),
+  );
+  const index = components.findIndex((c) => c.id === id);
+  const old = components[index];
+  assert(
+    version.localeCompare(old?.version ?? "1.0.0", "en", { numeric: true }) > 0,
+    "Incremente a versão da dependência.",
+  );
+  execFileSync(
+    "py",
+    [
+      "-3.12",
+      join(root, "../scripts/native_packages.py"),
+      "check-component",
+      id,
+      version,
+    ],
+    { stdio: "inherit" },
+  );
+  const data = JSON.parse(
+    readFileSync(
+      join(root, "../release/components", id, "native.json"),
+      "utf8",
+    ),
+  );
+  const entry = { id, version, minApp, notes, package: data.packages[id] };
+  assert(
+    data.version === version && entry.package.sha256 !== old?.package.sha256,
+  );
+  entry.signature = sign(null, nativeMessage(entry), secret).toString("base64");
+  checkNative(entry);
+  if (old) components[index] = entry;
+  else components.push(entry);
+}
 const catalog = { schema: 1, modules, changelogs };
+if (components.length) catalog.components = components;
 assert(
   Buffer.byteLength(JSON.stringify(catalog, null, 2)) + 1 <= 65536,
   "Catálogo excede 64 KiB",

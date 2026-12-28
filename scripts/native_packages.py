@@ -36,13 +36,18 @@ def tree_digest(entries):
     return data.hexdigest()
 
 
-def stage(source, out, version):
-    for name in REQUIRED:
+def required(key):
+    return {name for name in REQUIRED if name.split("/")[0] in PACKS[key]}
+
+
+def stage(source, out, version, only=None):
+    selected = {only: PACKS[only]} if only else PACKS
+    for name in sorted(set().union(*(required(k) for k in selected))):
         if not (source / name).is_file():
             raise ValueError(f"Missing runtime component: {name}")
     out.mkdir(parents=True, exist_ok=True)
     catalog = {"version": version, "packages": {}}
-    for key, folders in PACKS.items():
+    for key, folders in selected.items():
         tmp = out / (key + ".tmp")
         entries = []
         count = size = 0
@@ -74,9 +79,9 @@ def stage(source, out, version):
     return catalog
 
 
-def verify(out, version):
+def verify(out, version, only=None):
     data = json.loads((out / "native.json").read_text(encoding="utf-8"))
-    if data["version"] != version or set(data["packages"]) != set(PACKS):
+    if data["version"] != version or set(data["packages"]) != ({only} if only else set(PACKS)):
         raise ValueError("Native catalog does not match this version")
     for key, item in data["packages"].items():
         sha = item["sha256"]
@@ -87,6 +92,8 @@ def verify(out, version):
             raise ValueError(f"Corrupt package: {key}")
         with ZipFile(path) as archive:
             files = archive.infolist()
+            if not required(key).issubset(archive.namelist()) or len(set(archive.namelist())) != len(files):
+                raise ValueError(f"Missing or duplicate runtime files: {key}")
             entries = []
             for file in files:
                 with archive.open(file) as stream:
@@ -101,8 +108,29 @@ def verify(out, version):
         print(key, item["size"], sha)
 
 
+def sync_catalog(out, embedded, *, prepare=False):
+    """Only promote verified distribution metadata, never local test fixtures."""
+    manifest = out / "native.json"
+    if prepare:
+        tmp = embedded.with_suffix(".json.tmp")
+        tmp.write_bytes(manifest.read_bytes())
+        tmp.replace(embedded)
+    if json.loads(embedded.read_bytes()) != json.loads(manifest.read_bytes()):
+        raise ValueError("Native packages differ from src-tauri/native.json. Run prepare before release.")
+
+
 if __name__ == "__main__":
     current = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
+    if sys.argv[1:2] in (["component"], ["check-component"]):
+        command, key, version, *args = sys.argv[1:]
+        if key not in PACKS or not re.fullmatch(r"\d+\.\d+\.\d+", version):
+            raise SystemExit("Invalid component or version")
+        target = ROOT / "release/components" / key
+        if command == "component":
+            source, = args
+            stage(Path(source), target, version, key)
+        verify(target, version, key)
+        raise SystemExit(0)
     target = ROOT / "release/native"
     if sys.argv[1:] == ["prepare"]:
         # Never publish stale binaries or user files from the development tree.
@@ -116,3 +144,5 @@ if __name__ == "__main__":
     elif sys.argv[1:] != ["verify"]:
         raise SystemExit("Use prepare, stage or verify")
     verify(target, current)
+    if sys.argv[1:] != ["stage"]:
+        sync_catalog(target, ROOT / "src-tauri/native.json", prepare=sys.argv[1:] == ["prepare"])

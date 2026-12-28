@@ -111,6 +111,116 @@ def _source_script_mismatch(text, source):
                or '\uac00' <= char <= '\ud7af' for char in text)
 
 
+# Keep list markers and rich text syntax out of both translation stages.
+_numbered = _regex.compile(r'^([ \t]*(?:\d{1,4}[.)、]|\(\d{1,4}\))[ \t]+)(.*)$')
+_control = _regex.compile(r'(?i:shift|ctrl|alt|esc|tab|f(?:[1-9]|1[012]))')
+_labels = {
+    "attack": "Atacar", "melee": "Ataque corpo a corpo", "dash": "Arrancada",
+    "dodge": "Esquiva", "dash/dodge": "Arrancada/Esquiva", "sneak": "Esgueirar-se",
+    "constitution": "Constituição", "strength": "Força", "agility": "Agilidade",
+    "wisdom": "Sabedoria", "back": "Voltar", "demonstrate": "Demonstrar",
+}
+_rich = _regex.compile(r'(?i:</?(?:sprite|img|quad|color|size|b|i|u|font|style|link|align|br|space|voffset|material|mark|alpha|s|sub|sup)\b[^<>]*>)')
+
+
+def _label(text, source, target):
+    if _control.fullmatch(text):
+        return text
+    if source == "en" and target in ("pb", "pt"):
+        return _labels.get(text.casefold())
+    return None
+
+
+def _ui_text(text, source, target, terms, translate):
+    def segment(raw):
+        value = raw.strip()
+        if not value or not any(c.isalpha() for c in value):
+            return True, raw
+        start = len(raw) - len(raw.lstrip())
+        exact = terms.get(value) or _label(value, source, target)
+        if exact is None:
+            ok, exact = _translate_preserving_emoji(value, translate, terms)
+            if not ok or not exact.strip():
+                return False, raw
+        return True, raw[:start] + exact + raw[start+len(value):]
+
+    parts = []
+    for line in _regex.split(r'(\r\n|\r|\n)', text):
+        match = _numbered.match(line)
+        if match:
+            parts.append(match[1])
+            line = match[2]
+        offset = 0
+        for token in _rich.finditer(line):
+            ok, rendered = segment(line[offset:token.start()])
+            if not ok:
+                return False, text
+            parts.extend((rendered, token[0]))
+            offset = token.end()
+        ok, rendered = segment(line[offset:])
+        if not ok:
+            return False, text
+        parts.append(rendered)
+    return True, ''.join(parts)
+
+
+def repair_unity_cache(path, source, target):
+    """One-time repair of known malformed auto entries. Keep a byte-exact backup."""
+    import os
+    import tempfile
+    from pathlib import Path
+    path = Path(path)
+    backup = path.with_suffix(".pre-ui-v1.bak")
+    if not path.is_file() or backup.exists() or path.is_symlink():
+        return 0
+    data = path.read_bytes()
+    lines = data.decode("utf-8").splitlines(keepends=True)
+    changes = 0
+    for i, line in enumerate(lines):
+        body = line.rstrip("\r\n")
+        row = body.lstrip("\ufeff")
+        if row.startswith(("//", "r:", "sr:")):
+            continue
+        pair = _regex.split(r"(?<!\\)=", row, maxsplit=1)
+        if len(pair) != 2:
+            continue
+        key, old = pair
+        prefix = _numbered.match(key)
+        new = None
+        if _rich.fullmatch(key) and key != old:
+            new = key
+        elif prefix:
+            marker, label = prefix.groups()
+            if not old.startswith(marker) or not old[len(marker):].strip():
+                fixed = _label(label, source, target)
+                if fixed:
+                    new = marker + fixed
+                elif old and not _regex.match(r"^\s*\d", old) and any(c.isalpha() for c in old):
+                    new = marker + old
+                else:
+                    # Only invalidate the damaged entry. The next request regenerates it.
+                    lines[i] = ""
+                    changes += 1
+                    continue
+        elif old.rstrip(".").casefold() == key.casefold() or (key, old) == ("Shift", "Deslocar."):
+            new = _label(key, source, target)
+        if new is not None and new != old:
+            lines[i] = body[:len(body)-len(old)] + new + line[len(body):]
+            changes += 1
+    if changes:
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+            tmp.write("".join(lines).encode("utf-8"))
+        try:
+            if path.read_bytes() != data:
+                raise RuntimeError("O cache mudou durante a conferência.")
+            with backup.open("xb") as f:
+                f.write(data)
+            os.replace(tmp.name, path)
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
+    return changes
+
+
 def translate_content(text, source, target, cfg, translate_pair, *, warmup=False):
     """Apply the configured stages atomically. Never expose an intermediate translation."""
     text = unicodedata.normalize("NFC", text)
@@ -123,7 +233,10 @@ def translate_content(text, source, target, cfg, translate_pair, *, warmup=False
             return translate_pair(intermediate, middle, target)
         return translate_pair(span, source, target)
 
-    ok, translated = _translate_preserving_emoji(text, translate_span, None if warmup else cfg.get("sft_terms"))
+    terms = {} if warmup else cfg.get("sft_terms") or {}
+    if warmup:
+        return translate_span(text)
+    ok, translated = _ui_text(text, source, target, terms, translate_span)
     if ok:
         return True, unicodedata.normalize('NFC', translated)
     return False, text

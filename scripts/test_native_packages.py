@@ -3,10 +3,39 @@ import shutil
 import subprocess
 import unittest
 from pathlib import Path
-from native_packages import REQUIRED, stage, verify, digest
+from native_packages import REQUIRED, stage, verify, digest, sync_catalog
 
 
 class NativePackages(unittest.TestCase):
+    def test_independent_minisbd(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "minisbd").mkdir()
+            (root / "minisbd/en.onnx").write_bytes(b"fixture")
+            out = root / "out"
+            data = stage(root, out, "1.0.1", "minisbd")
+            self.assertEqual(list(data["packages"]), ["minisbd"])
+            verify(out, "1.0.1", "minisbd")
+            with self.assertRaises(ValueError):
+                verify(out, "1.0.1", "argos")
+            next(out.glob("*.zip")).write_bytes(b"bad")
+            with self.assertRaises(ValueError):
+                verify(out, "1.0.1", "minisbd")
+
+    def test_shared_catalog_rejects_drift(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            embedded = root / "embedded.json"
+            manifest = root / "native.json"
+            manifest.write_text('{"packages":{"argos":{"size":123}}}')
+            sync_catalog(root, embedded, prepare=True)
+            sync_catalog(root, embedded)
+            manifest.write_text('{"packages":{"argos":{"size":321}}}')
+            with self.assertRaises(ValueError):
+                sync_catalog(root, embedded)
+            self.assertIn("123", embedded.read_text())
+
+
     @unittest.skipUnless(shutil.which("pwsh"), "requires PowerShell")
     def test_publication_preflight(self):
         with tempfile.TemporaryDirectory() as temp:
