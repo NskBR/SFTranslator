@@ -6,6 +6,7 @@ mod engine_modules;
 mod native;
 mod models;
 mod metrics;
+mod language_warning;
 mod session;
 mod library;
 mod cache_admin;

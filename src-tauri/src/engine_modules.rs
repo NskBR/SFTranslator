@@ -327,7 +327,7 @@ fn status() -> Result<Vec<Value>, String> {
         let total = |s: &Spec| s.files.iter().map(|f| f.size).sum::<usize>();
         list.push(
             json!({"id":id,"engine":name,"version":spec.version,"bundled":base.modules[i].version,
-            "installed":active.is_some(),"broken":broken,"size":total(spec),
+            "separate":separate(name),"installed":active.is_some(),"broken":broken,"size":total(spec),
             "changelog":remote.as_ref().and_then(|c| c.changelogs.get(*id))
                 .or_else(||base.changelogs.get(*id)),
             "previous":prev.map(|p|&p.spec.version),"available":next.map(|s|&s.version),
@@ -337,6 +337,22 @@ fn status() -> Result<Vec<Value>, String> {
         )
     }
     Ok(list)
+}
+
+fn separate(engine: &str) -> bool {
+    !cfg!(debug_assertions) && matches!(engine, "Godot" | "RPG Maker")
+}
+
+fn script_index(engine: &str) -> Option<usize> {
+    PACKS.iter().position(|p| p.1 == engine)
+}
+
+pub(crate) fn pending_script(engine: &str) -> Option<u64> {
+    if !separate(engine) { return None; }
+    let i = script_index(engine)?;
+    if matches!(current(i), Ok(Some(_))) { return None; }
+    let catalog = cached().or_else(|| parse(BUILTIN).ok())?;
+    Some(catalog.modules[i].files.iter().map(|f| f.size as u64).sum())
 }
 
 pub(crate) fn script_info(engine: &str) -> Result<(PathBuf, bool), String> {
@@ -353,16 +369,16 @@ pub(crate) fn script_info(engine: &str) -> Result<(PathBuf, bool), String> {
             .chain(s.previous.iter())
             .any(|p| verified(p, index).is_err()),
     };
-    Ok((path, broken))
+    Ok((path, broken || pending_script(engine).is_some()))
 }
 
-pub(crate) fn repair_script(engine: &str) -> Result<(), String> {
+pub(crate) fn ensure_script(engine: &str, repair: bool) -> Result<(), String> {
     let id = PACKS
         .iter()
         .find(|p| p.1 == engine)
         .ok_or("Motor desconhecido.")?
         .0;
-    if script_info(engine)?.1 {
+    if pending_script(engine).is_some() || (repair && script_info(engine)?.1) {
         if cached().is_none() {
             refresh(false)?;
         }

@@ -11,7 +11,9 @@ use std::{
 use tauri::AppHandle;
 
 pub(super) struct Godot;
+#[cfg(any(debug_assertions, test))]
 const SCRIPT3: &[u8] = include_bytes!("../../../engines/godot/translator3.gd");
+#[cfg(any(debug_assertions, test))]
 const SCRIPT: &[u8] = include_bytes!("../../../engines/godot/translator.gd");
 
 fn version(exe: &Path) -> Option<String> {
@@ -47,20 +49,23 @@ fn version(exe: &Path) -> Option<String> {
     Some(format!("{major}.{minor}.{patch} · {kind}"))
 }
 
-fn script_for(exe: &Path) -> Option<&'static [u8]> {
-    let runtime = version(exe)?;
-    Some(if runtime.starts_with("3.") {
-        SCRIPT3
+fn script_for(exe: &Path) -> Option<&'static str> {
+    Some(if version(exe)?.starts_with("3.") {
+        "godot/translator3.gd"
     } else {
-        SCRIPT
+        "godot/translator.gd"
     })
 }
 
-fn active_script(exe:&Path) -> Option<Vec<u8>> {
-    let builtin = script_for(exe)?;
-    let name = if builtin == SCRIPT3 {"godot/translator3.gd"} else {"godot/translator.gd"};
-    Some(crate::engine_modules::module("godot").and_then(|mut files|files.remove(name))
-        .map(String::into_bytes).unwrap_or_else(||builtin.to_vec()))
+fn active_script(exe: &Path) -> Option<Vec<u8>> {
+    let name = script_for(exe)?;
+    if let Some(mut files) = crate::engine_modules::module("godot") {
+        return files.remove(name).map(String::into_bytes);
+    }
+    #[cfg(debug_assertions)]
+    return Some(if name.ends_with("3.gd") { SCRIPT3 } else { SCRIPT }.to_vec());
+    #[cfg(not(debug_assertions))]
+    None
 }
 
 fn script_path(root: &Path, script: &[u8]) -> PathBuf {
@@ -181,7 +186,7 @@ impl EngineAdapter for Godot {
         EngineHealth {
             native: None,
             engine: self.name().into(),
-            source_found: !SCRIPT.is_empty() && !SCRIPT3.is_empty(),
+            source_found: cfg!(debug_assertions) || crate::engine_modules::module("godot").is_some(),
             runtime_found: r.is_some_and(|p| self.runtime_ready(p)),
             model_found: models,
             development: false,
@@ -239,13 +244,13 @@ mod tests {
         header[12] = 7;
         fs::write(exe.with_extension("pck"), header).unwrap();
         assert_eq!(version(&exe).unwrap(), "4.7.2 · PCK externo");
-        assert_eq!(script_for(&exe), Some(SCRIPT));
+        assert_eq!(script_for(&exe), Some("godot/translator.gd"));
         header[4] = 1;
         header[8] = 3;
         header[12] = 5;
         fs::write(exe.with_extension("pck"), header).unwrap();
         assert_eq!(version(&exe).unwrap(), "3.5.2 · PCK externo");
-        assert_eq!(script_for(&exe), Some(SCRIPT3));
+        assert_eq!(script_for(&exe), Some("godot/translator3.gd"));
         drop(install(&dir, SCRIPT3).unwrap());
         assert_eq!(fs::read(script_path(&dir, SCRIPT3)).unwrap(), SCRIPT3);
         header[12] = 4;

@@ -15,6 +15,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 #[derive(Default)]
 struct Control {
+    language: Mutex<crate::language_warning::Detector>,
     pid: Mutex<Option<u32>>,
     stop: AtomicBool,
 }
@@ -73,6 +74,14 @@ pub(crate) fn session_log(app: &AppHandle, kind: &str, text: impl Into<String>) 
             }
         }
         return;
+    }
+    if let Some(original) = crate::language_warning::original(&text) {
+        let id = CURRENT.with(|x| x.borrow().clone());
+        let session = ACTIVE.lock().unwrap().get(&id).cloned();
+        if session.is_some_and(|s| s.language.lock().unwrap().observe(original)) {
+            session_log(app, "system", crate::language_warning::MESSAGE);
+            crate::language_warning::show(app);
+        }
     }
     app.emit(
         "session-log",
@@ -614,7 +623,10 @@ pub(crate) fn launch_game(
     game.last_launch = Some(chrono::Utc::now().to_rfc3339());
     let game = game.clone();
     save_games(&app, &games)?;
-    let control = Arc::new(Control::default());
+    let control = Arc::new(Control {
+        language: Mutex::new(crate::language_warning::Detector::for_game(&game.source_language, &game.engine)),
+        ..Default::default()
+    });
     {
         let mut sessions = ACTIVE.lock().unwrap();
         if sessions.contains_key(&game_id) {

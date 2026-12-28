@@ -283,10 +283,10 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
     if (!repair && !info.native) return true;
     if (!repair && info.native && (info.native.size || forGame)) {
     const {names,size}=info.native;
-    const amount=(size/1048576).toLocaleString("pt-BR",{maximumFractionDigits:1});
+    const amount=(size < 1048576 ? size/1024 : size/1048576).toLocaleString("pt-BR",{maximumFractionDigits:1}) + (size < 1048576 ? " KiB" : " MiB");
     if (!await showNotice({
       kind:"install",title:(size?"Instalar componentes de ":"Ativar ")+engine+"?",
-      message:size?names.join(" + ")+" · "+amount+" MiB":"Os componentes já estão disponíveis neste computador.",
+      message:size?names.join(" + ")+" · "+amount:"Os componentes já estão disponíveis neste computador.",
       detail:"O download será compartilhado entre jogos compatíveis. Depois, os componentes funcionarão offline.",
       action:!size?"Ativar e iniciar":forGame?"Baixar e iniciar":"Baixar componentes"
     })) return false;
@@ -306,6 +306,7 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
       return false;
     } finally {
       await invoke<EngineHealth[]>("engine_health").then(setHealth).catch(e=>setToast(String(e)));
+      await invoke<typeof engineCatalog.modules>("engine_modules",{action:"list"}).then(engineCatalog.setModules).catch(e=>setToast(String(e)));
     }
   }
   const requestNative = (engine:string) => {void installNative(engine).catch(e=>setToast(String(e)))};

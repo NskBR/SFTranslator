@@ -270,15 +270,28 @@ html:not([data-interface-style="classic98"])
 .terminal-output p:hover {
   background: var(--line);
 }
-.terminal-output p.system {
-  color: var(--text-2);
+.shell .terminal-output {
+  --console-info: #ffda62;
+  --console-text: #b5bfcd;
+  --console-error: #ff797f;
+  --console-translation: #55dc9d;
 }
-.terminal-output p.translation {
-  background: var(--ember-soft);
+:root[data-tone="light"] .shell .terminal-output {
+  --console-info: #806000;
+  --console-text: #505c6b;
+  --console-error: #b42031;
+  --console-translation: #087049;
 }
-.terminal-output p.error {
-  background: color-mix(in srgb, var(--danger) 10%, transparent);
-  color: color-mix(in srgb, var(--danger) 75%, var(--text));
+.shell .terminal-output p, .shell .terminal-output p time {
+  color: var(--console-text);
+}
+.shell .terminal-output p i { color: inherit; }
+.shell .terminal-output p > span { min-width: 0; }
+.shell .terminal-output .translated-value { color: var(--console-translation); }
+.shell .terminal-output p.info { color: var(--console-info); }
+.shell .terminal-output p.error {
+  background: color-mix(in srgb, var(--console-error) 8%, transparent);
+  color: var(--console-error);
 }
 .terminal-output p time {
   flex: none;

@@ -1,0 +1,8 @@
+SFTranslator 1.1.1
+
+Adições
+- Aviso de idioma — Se vários textos do jogo parecerem estar em outro idioma, um aviso aparece sobre o jogo. Confira o idioma original do fluxo e o idioma dos diálogos.
+
+Melhorias
+- Motores sob demanda — Godot e RPG Maker agora baixam seus próprios scripts na primeira instalação e continuam compartilhando os modelos e o servidor. Se já usava esses motores, abra Motores e instale os scripts antes de jogar offline.
+- Console — Traduções aparecem em verde, erros em vermelho, mensagens INFO em amarelo e textos originais e indicadores em cinza.

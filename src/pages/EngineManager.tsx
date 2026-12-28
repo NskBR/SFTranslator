@@ -178,7 +178,7 @@ export function EngineManager({
           const n = games.filter((g) => g.engine === h.engine).length;
           const lock = running || !!busy || !!activeDownload;
           const download =
-            m?.available &&
+            !(m?.separate && h.native) && m?.available &&
             !m.required &&
             (m.installed || m.broken || m.update);
           return (
@@ -204,13 +204,8 @@ export function EngineManager({
                           : !h.native.size
                             ? "Ativar"
                             : "Instalar · " +
-                              (h.native.size / 1048576).toLocaleString(
-                                "pt-BR",
-                                {
-                                  maximumFractionDigits: 1,
-                                },
-                              ) +
-                              " MiB"}
+                              (h.native.size < 1048576 ? size(h.native.size) :
+                               (h.native.size / 1048576).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " MiB")}
                       </button>
                     </div>
                   )}
@@ -232,7 +227,7 @@ export function EngineManager({
                 <div className="module-controls">
                   <div className="module-version" data-tip={description[m.id]}>
                     <strong>v{m.version}</strong>
-                    <span>{m.installed ? "Local" : "Integrada"}</span>
+                    <span>{m.installed ? "Local" : m.separate ? "Sob demanda" : "Integrada"}</span>
                     <span>{size(m.size)}</span>
                     <span>
                       {n} {n === 1 ? "jogo" : "jogos"}
@@ -301,7 +296,7 @@ export function EngineManager({
                           <RotateCcw size={14} />v{m.previous}
                         </button>
                       )}
-                      {(m.installed || m.broken) && (
+                      {!m.separate && (m.installed || m.broken) && (
                         <button
                           className="secondary"
                           aria-label={"Remover módulo de " + h.engine}

@@ -1,3 +1,4 @@
+import { ConsoleLine } from "../components/ConsoleLine";
 import { showNotice } from "../components/ui/AppNotice";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
@@ -73,7 +74,7 @@ export function SessionPage({game,lines,running,onRestart,onStop,onFixApplied,di
     <section className="terminal">
       <div className="terminal-head"><span className="session-engine"><i className={running?"session-dot live":"session-dot"}/>{game.engine} {game.runtime}</span><input type="search" aria-label="Filtrar console" placeholder="Buscar no console…" value={filter} onChange={e=>filterBy(e.target.value)}/><span>{testOnly?"Teste sem tradução":`${game.sourceLanguage.toUpperCase()} → ${game.targetLanguage.toUpperCase()}`}</span>
       {running?<button className="stop-action session-stop" onClick={onStop}><Square size={12} fill="currentColor"/>Encerrar jogo</button>:<button className="primary session-restart" disabled={saving} onClick={onRestart}><Play size={15}/>Reiniciar</button>}</div>
-      <div className="terminal-output" ref={outputRef} onScroll={updateScrollFollow}>{lines.length&&!shown.length?<p>Nenhuma linha encontrada.</p>:lines.length?shown.map((line,index)=>line.kind==="unity-fix"?null:<p key={index} className={line.text.startsWith("[TRAD]")?"translation":line.kind}><time>{line.time}</time><i>{line.kind==="error"?"!":line.kind==="system"?"›":"·"}</i>{line.text}</p>):<p className="system"><i>›</i>{testOnly?"Preparando abertura do jogo para teste, sem tradução…":"Aguardando saída do motor de tradução…"}</p>}</div>
+      <div className="terminal-output" ref={outputRef} onScroll={updateScrollFollow}>{lines.length&&!shown.length?<p>Nenhuma linha encontrada.</p>:lines.length?shown.map((line,index)=>line.kind==="unity-fix"?null:<ConsoleLine key={index} line={line}/>):<p className="system"><i>›</i>{testOnly?"Preparando abertura do jogo para teste, sem tradução…":"Aguardando saída do motor de tradução…"}</p>}</div>
       <footer><span>{running?"Em execução":"Encerrado"} · {shown.length} {shown.length===1?"linha":"linhas"}</span>{hidden && <button type="button" className="secondary" onClick={()=>onDismissDiagnosis?.()}>Ver aviso</button>}<ReportFolder/></footer>
     </section>
   </div>;

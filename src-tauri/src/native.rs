@@ -105,6 +105,10 @@ pub fn missing(root: &Path, engine: &str) -> Result<Option<Missing>, String> {
             }
         }
     }
+    if let Some(bytes) = crate::engine_modules::pending_script(engine) {
+        result.size += bytes;
+        result.names.push(if engine == "Godot" { "Scripts Godot" } else { "Plugin RPG Maker" });
+    }
     Ok((result.size > 0
         || (!packages().is_empty() && !maintenance::registration(root, engine).is_file()))
     .then_some(result))
@@ -301,11 +305,11 @@ pub async fn install_native(
             if cancelled() {
                 return Ok(());
             }
-            if repair {
+            if repair || crate::engine_modules::pending_script(&engine).is_some() {
                 let _job = crate::engine_modules::JOB
                     .try_lock()
                     .map_err(|_| "Aguarde a operação em andamento.")?;
-                crate::engine_modules::repair_script(&engine)?;
+                crate::engine_modules::ensure_script(&engine, repair)?;
             }
             if !packages().is_empty() {
                 fs::create_dir_all(root.join("registered")).map_err(err)?;

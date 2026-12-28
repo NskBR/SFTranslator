@@ -5,6 +5,7 @@ use std::{
 
 use crate::Game;
 
+#[cfg(any(debug_assertions, test))]
 const PLUGIN_SOURCE: &str = include_str!("../../../../engines/rpgmaker/js/SFTranslator.js");
 const PLUGIN_MARKER: &str = "SFTRANSLATOR_RPGMAKER_JS_V1";
 const LEGACY_MARKER: &str = "SFTRANSLATOR_RPGMAKER_MZ_V1";
@@ -81,6 +82,12 @@ pub(super) fn install_variant(root: &Path, game: &Game, port: u16, family: &str)
         }
     }
 
+    let module = crate::engine_modules::module("rpgmaker");
+    let plugin = module.as_ref().and_then(|m| m.get("rpgmaker/js/SFTranslator.js")).map(String::as_str);
+    #[cfg(any(debug_assertions, test))]
+    let plugin = plugin.or(Some(PLUGIN_SOURCE));
+    let plugin = plugin.ok_or("Instale o motor RPG Maker na aba Motores.")?;
+
     let original = if let Some(start) = registry.find(BEGIN) {
         let end_offset = registry[start + BEGIN.len()..]
             .find(END)
@@ -102,9 +109,6 @@ pub(super) fn install_variant(root: &Path, game: &Game, port: u16, family: &str)
     }
     fs::create_dir_all(plugin_path.parent().ok_or("Pasta de plugins inválida")?)
         .map_err(|error| error.to_string())?;
-    let module = crate::engine_modules::module("rpgmaker");
-    let plugin = module.as_ref().and_then(|m|m.get("rpgmaker/js/SFTranslator.js"))
-        .map(String::as_str).unwrap_or(PLUGIN_SOURCE);
     fs::write(&plugin_path, plugin)
         .map_err(|error| format!("Falha ao instalar plugin {family}: {error}"))?;
 

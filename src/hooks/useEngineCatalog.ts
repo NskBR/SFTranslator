@@ -6,6 +6,7 @@ export type Module = {
   engine: string;
   version: string;
   bundled: string;
+  separate?: boolean;
   installed: boolean;
   broken: boolean;
   size: number;
