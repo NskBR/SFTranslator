@@ -1,3 +1,5 @@
+mod argos;
+pub(crate) mod godot;
 mod renpy;
 mod rpgmaker;
 mod unreal;
@@ -57,7 +59,7 @@ static RENPY: renpy::Renpy = renpy::Renpy;
 static RPGMAKER: rpgmaker::RpgMaker = rpgmaker::RpgMaker;
 static UNREAL: unreal::Unreal = unreal::Unreal;
 // Unite é um build Unity, mas deve ser reconhecido antes do adaptador Unity genérico.
-static ADAPTERS: [&'static dyn EngineAdapter; 4] = [&RPGMAKER, &UNREAL, &UNITY, &RENPY];
+static ADAPTERS: [&'static dyn EngineAdapter; 5] = [&RPGMAKER, &UNREAL, &UNITY, &RENPY, &godot::Godot];
 
 pub(super) fn all() -> &'static [&'static dyn EngineAdapter] {
     &ADAPTERS
@@ -82,7 +84,7 @@ pub(super) fn inspect(
             return Ok((adapter.name().into(), found.runtime, found.architecture));
         }
     }
-    Err("Não foi possível reconhecer o motor deste jogo. Se for RPG Maker, use o cadastro manual em Diagnósticos.".into())
+    Err("Não foi possível reconhecer o motor deste jogo.".into())
 }
 
 pub(super) fn health(runtimes: Option<&Path>, models_present: bool) -> Vec<EngineHealth> {

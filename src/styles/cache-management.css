@@ -1,0 +1,47 @@
+.library-cleanup, .cache-frequency, .cache-summary { display:flex; align-items:center; gap:8px; }
+.library-cleanup, .cache-frequency, .cache-item { flex-wrap:wrap; }
+.preferences .preference-row:has(.library-cleanup) { grid-template-columns: minmax(0, 1fr) auto; }
+.shell button.batch-delete, .launcher-pop button.batch-delete, .shell .cache-item button.batch-delete svg { color: var(--danger); }
+.launcher .launcher-card { user-select:none; cursor:pointer; }
+.launcher .launcher-card[data-picked="single"] {
+  box-shadow:inset 0 -2.5px color-mix(in srgb,var(--text-2) 50%, transparent);
+  background:var(--surface-2,var(--surface));
+}
+.launcher .launcher-card[data-picked="multi"] {
+  background:color-mix(in srgb,var(--ember) 13%,var(--surface));
+  box-shadow:inset 0 -2.5px var(--ember), 0 4px 14px #0003;
+}
+.selection-trigger { position:relative; }
+.selection-trigger small {
+  position:absolute; top:-5px; right:-5px; padding:1px 4px; background:var(--ember);
+  border-radius:9px; color:var(--bg); min-width:16px; font-size:10px; font-weight:800;
+}
+.cache-page .page-heading { gap: 8px; }
+.cache-page .page-heading > div { flex: 1; }
+.shell .cache-item .cache-summary {
+  flex: 1 1 260px;
+  text-align: left;
+  min-width: 0;
+  background: transparent;
+  height: auto;
+  padding: 0;
+  gap: 12px;
+  color: var(--text);
+}
+.cache-summary span { flex: 1; min-width: 0; }
+.cache-summary:hover strong { color: var(--ember); }
+.cache-summary[aria-expanded=true] > svg:last-child { transform: rotate(180deg); }
+.cache-insights { flex: 1 0 100%; min-width: 0; }
+.cache-insights dl { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 6px; margin: 4px 0 12px; }
+.cache-insights dl div, .cache-frequency span {
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  padding: 9px 12px;
+  border-radius: 9px;
+  font-size: 12px;
+}
+.cache-insights dt { color: var(--text-2); }
+.cache-insights dd { margin: 4px 0 0; font-size: 17px; font-weight: 700; }
+.cache-frequency { margin-bottom: 10px; }
+.cache-frequency span { padding: 5px 9px; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cache-frequency b { color: var(--ember); }
+.cache-page p[role=alert] { color: var(--danger); }

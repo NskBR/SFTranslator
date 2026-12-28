@@ -15,7 +15,6 @@ export function Diagnostics({ health }: { health: EngineHealth[] }) {
   return <div className="page diagnostics-page"><PageHeading title="Diagnósticos" text="Verifique os motores e os componentes instalados." action={<ReportFolder/>}/><section className="diagnostic-grid">
     {health.map(h=><EngineCard key={h.engine} health={h}/>)}
     <UpcomingEngineCard/>
-    <UpcomingEngineCard/>
   </section></div>;
 }
 const unityFixes:Record<string,string>={

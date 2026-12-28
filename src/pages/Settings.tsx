@@ -49,12 +49,14 @@ export function SettingsPage({
   settings,
   onChange,
   updates,
+  libraryTools,
   onError,
   navigate,
 }: {
   settings: AppSettings;
   onChange: (settings: AppSettings) => void;
   updates: ReactNode;
+  libraryTools?: ReactNode;
   navigate: (page: string) => void;
   onError: (message: string) => void;
 }) {
@@ -232,6 +234,7 @@ export function SettingsPage({
             </div>}
           </section>
         )}
+        {activeTab === "files" && libraryTools}
         {activeTab === "files" &&
           (["data", "models"] as const).map((kind) => (
             <section key={kind} className="settings-panel preference-row">

@@ -105,3 +105,5 @@ html[data-tone="light"] .engine-image .engine-symbol {
   min-height: 0;
   margin-bottom: 0;
 }
+
+.engine-image[data-engine="Godot"] img { width: 78%; }

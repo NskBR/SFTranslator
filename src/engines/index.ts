@@ -11,7 +11,12 @@ export interface EnginePresentation {
   translationAvailable?: boolean;
 }
 
-const presentations: EnginePresentation[] = [renpyPresentation, unityPresentation, rpgMakerPresentation, unrealPresentation];
+const presentations: EnginePresentation[] = [renpyPresentation, unityPresentation, rpgMakerPresentation, unrealPresentation, {
+  name: "Godot",
+  translationAvailable: true,
+  coverClass: "generic",
+  cacheLabel: (source, target) => `${source} → ${target}`,
+}];
 
 export const engineNames = presentations.map(engine => engine.name);
 

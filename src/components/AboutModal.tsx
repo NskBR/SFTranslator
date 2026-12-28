@@ -35,7 +35,7 @@ export function AboutModal({ version, onClose }: { version: string; onClose: () 
           <span><Terminal size={17}/>Console em tempo real</span>
           <span><BookOpen size={17}/>Biblioteca de jogos</span>
         </div>
-        <p className="about-explanation">Adicione o jogo, escolha os idiomas e baixe os modelos. Ao iniciar, o app prepara a integração com Ren’Py, Unity, RPG Maker ou Unreal Engine (UMG em jogos Win64 Shipping compatíveis).</p>
+        <p className="about-explanation">Adicione o jogo, escolha os idiomas e baixe os modelos. Ao iniciar, o app prepara a integração com Ren’Py, Unity, RPG Maker, Godot (3.5, 3.6 e 4) ou Unreal Engine (UMG em jogos Win64 Shipping compatíveis).</p>
         <dl className="about-details">
           <div><dt>Versão</dt><dd>v{version}</dd></div>
           <div><dt>Autor</dt><dd>NskBR</dd></div>

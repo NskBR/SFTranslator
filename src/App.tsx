@@ -116,7 +116,7 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
   const alerts=useMemo(()=>libraryAlerts(games,checks,active),[games,checks,active]);
   const missingIds=useMemo(()=>new Set(alerts.filter(a=>a.missing).map(a=>a.game.id)),[alerts]);
   async function scan(gameId?:string){
-    const data=await invoke<Check[]>("check_library",{gameId,sizes:page==="Cache"});
+    const data=await invoke<Check[]>("check_library",{gameId,sizes:false});
     if(!gameId)check(data);
     else if(data.length) check(prev=>[...prev.filter(c=>c.id!==gameId),...data]);
     return data;
@@ -161,6 +161,7 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
       { engine: "Ren'Py", sourceFound: true, runtimeFound: true, modelFound: true, details: "Hook moderno e legado; servidor local LibreTranslate/Argos." },
       { engine: "Unity", sourceFound: true, runtimeFound: true, modelFound: false, details: "Instalador BepInEx/XUnity para Mono e IL2CPP." },
       { engine: "RPG Maker", sourceFound: true, runtimeFound: true, modelFound: false, details: "MV/MZ e Unite com integração local; versões antigas com OCR local e sobreposição." },
+      { engine: "Godot", sourceFound: true, runtimeFound: true, modelFound: true, development: false, details: "Godot 3.5, 3.6 e 4 · PCK externo ou integrado. Use apenas em jogos offline compatíveis." },
       { engine: "Unreal", sourceFound: true, runtimeFound: true, modelFound: false, development: false, details: "Tradução UMG para pacotes Unreal Win64 Shipping." }
     ]);
   }, []);
@@ -319,7 +320,7 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
       if(c.missing){setToast("Executável ausente. Use Localizar .exe na biblioteca ou nas notificações.");return}
       const unrealConfirmed=game.engine==="Unreal"&&!isTestOnlyGame(game);
       if(unrealConfirmed||c?.installable&&!c.ready){
-        const warning=unrealConfirmed?" O UE4SS modifica a pasta do jogo. Use apenas em jogos offline sem anticheat.":"";
+        const warning=unrealConfirmed?" O UE4SS modifica a pasta do jogo. Use apenas em jogos offline sem anticheat.":game.engine==="Godot"?"Use apenas em jogos offline que permitam modificações. O SFTranslator instala um script e cria um override.cfg temporário. Se esse arquivo já existir, a instalação será cancelada.":"";
         const install=!c?.ready;
         if (!await showNotice({
           kind: "install", iconData: game.iconData,
@@ -342,18 +343,47 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
     catch(e){setToast(String(e))}
   };
 
+  const forgetGames = async (ids: string[]) => {
+    const removed = new Set(ids);
+    for (const id of ids) {
+      markSeen(id);
+      void saveCover(id).catch(()=>{});
+      localStorage.removeItem("sft-fav:"+id);
+    }
+    setTabs(prev => Object.fromEntries(Object.entries(prev).filter(([id]) => !removed.has(id))));
+    if (sessionGame && removed.has(sessionGame.id)) setSessionGame(Object.values(tabs).find(t=>!removed.has(t.game.id))?.game);
+    setSelectedGame(undefined);
+    check(prev => prev.filter(c => !removed.has(c.id)));
+    setGames(prev => prev.filter(g => !removed.has(g.id)));
+  };
   const removeGame = async (game: Game) => {
     try {
       await invoke("remove_game", { gameId: game.id });
-      markSeen(game.id);
-      void saveCover(game.id).catch(()=>{});
-      localStorage.removeItem("sft-fav:"+game.id);
-      setTabs(prev=>{const next={...prev};delete next[game.id];return next});
-      if(sessionGame?.id===game.id)setSessionGame(Object.values(tabs).find(t=>t.game.id!==game.id)?.game);
-      setSelectedGame(undefined);
-      await refresh();
+      await forgetGames([game.id]);
       setToast(`${game.name} foi removido da biblioteca.`);
     } catch (e) { setToast(String(e)); }
+  };
+
+  const removeMany = async (items: Game[], missingOnly = false) => {
+    try {
+      if (missingOnly) {
+        const absent = new Set((await scan()).filter(c => c.missing).map(c => c.id));
+        items = items.filter(g => absent.has(g.id));
+      }
+      if (!items.length) { setToast("Nenhum jogo com executável ausente."); return false; }
+      if (items.some(g => active.includes(g.id))) { setToast("Encerre os jogos selecionados antes de removê-los."); return false; }
+      if (!await showNotice({
+        kind: "delete", title: missingOnly ? "Remover jogos sem executável?" : "Remover da biblioteca?",
+        message: `Você vai remover ${items.length} ${items.length === 1 ? "cadastro" : "cadastros"}. Os jogos, saves, modelos e caches de tradução serão preservados.`,
+        detail: items.slice(0, 4).map(g => g.name).join(" · ") + (items.length > 4 ? ` e mais ${items.length-4}` : ""),
+        action: "Remover da biblioteca",
+      })) return false;
+      const ids = await invoke<string[]>("remove_games", {gameIds: items.map(g => g.id), missingOnly});
+      await forgetGames(ids);
+      setToast(ids.length === 1 ? "1 cadastro removido." : `${ids.length} cadastros removidos.`);
+      if (ids.length !== items.length) await scan();
+      return ids.length > 0;
+    } catch (e) { setToast(String(e)); return false; }
   };
 
   const openGameCache = async (game: Game) => {
@@ -460,7 +490,7 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
       <main>
         {page === "Biblioteca" && (selectedGame
           ? <GameDetails game={selectedGame} models={models} experimentalEnabled={settings.enableExperimentalChainedFlow} onBack={() => setSelectedGame(undefined)} onRemove={() => removeGame(selectedGame)} onSave={configureGame} onOpenCache={() => openGameCache(selectedGame)} onClearCache={() => clearGameCache(selectedGame)}/>
-          : <LibraryPage newIds={newIds} onSeen={markSeen} allGames={games} notify={setToast} missingIds={missingIds} onLocate={locate} games={filtered} hasGames={games.length > 0} engineNames={health.filter(item=>item.sourceFound&&item.runtimeFound).map(item=>item.engine)} engineAvailability={Object.fromEntries(health.map(item=>[item.engine,item.sourceFound&&item.runtimeFound]))} filter={filter} setFilter={setFilter} sort={librarySort} setSort={changeLibrarySort} view={libraryView} onViewChange={changeLibraryView} query={query} setQuery={setQuery} onScanFolder={chooseGamesFolder} onRescan={settings.autoScanFolder ? () => setScanFolder({folder:settings.autoScanFolder!,onlyNew:true}) : undefined} onAddGame={() => beginAddGame()} onSelect={setSelectedGame} onLaunch={launchGame} onStop={stopGame} onDelete={removeGame} activeGameIds={active} onConsole={showConsole}/>)}
+          : <LibraryPage newIds={newIds} onSeen={markSeen} allGames={games} notify={setToast} missingIds={missingIds} onLocate={locate} games={filtered} hasGames={games.length > 0} engineNames={health.filter(item=>item.sourceFound&&item.runtimeFound).map(item=>item.engine)} engineAvailability={Object.fromEntries(health.map(item=>[item.engine,item.sourceFound&&item.runtimeFound]))} filter={filter} setFilter={setFilter} sort={librarySort} setSort={changeLibrarySort} view={libraryView} onViewChange={changeLibraryView} query={query} setQuery={setQuery} onScanFolder={chooseGamesFolder} onRescan={settings.autoScanFolder ? () => setScanFolder({folder:settings.autoScanFolder!,onlyNew:true}) : undefined} onAddGame={() => beginAddGame()} onSelect={setSelectedGame} onLaunch={launchGame} onStop={stopGame} onDelete={removeGame} onRemoveMany={removeMany} activeGameIds={active} onConsole={showConsole}/>)}
         {page === "Adicionar jogo" && <Wizard existingGame={selectedGame} models={models} experimentalEnabled={settings.enableExperimentalChainedFlow} onSave={configureGame}/>}
         {page === "Modelos" && <Models downloading={downloads.filter(t=>t.status==="baixando").map(t=>t.modelId)} models={models} games={games} onOpenGame={openGameDetails} onDelete={deleteModel} onDownload={downloadModel}/>}
         {page==="Cache"&&<Cache games={games} checks={checks} active={active} open={openGameCache} clear={clearGameCache} locate={locate} launch={launchGame}/>}
@@ -488,7 +518,15 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
             <div className="recent-sessions">{games.filter(g=>g.lastLaunch&&g.modelInstalled&&!missingIds.has(g.id)).sort((a,b)=>Date.parse(b.lastLaunch!)-Date.parse(a.lastLaunch!)).slice(0,4).map(g=><button key={g.id} onClick={()=>launchGame(g)} data-tip={"Iniciar "+g.name}>{g.iconData?<img src={g.iconData} alt=""/>:<Play size={16}/>}<span>{g.name}<small>Iniciar · {g.engine}</small></span></button>)}</div></div>
         </section></div>}
         {page === "Diagnósticos" && <Diagnostics health={health}/>}
-        {page === "Configurações" && <SettingsPage navigate={setPage} settings={settings} onChange={updateSettings} updates={<UpdateSettingsRow updater={updater}/>} onError={setToast}/>}
+        {page === "Configurações" && <SettingsPage libraryTools={
+          <section className="settings-panel preference-row">
+            <div><h2>Limpar biblioteca</h2><p>Remova cadastros sem apagar arquivos, saves ou traduções.</p></div>
+            <div className="library-cleanup">
+              <button className="secondary" disabled={!games.length} onClick={() => removeMany(games, true)}>Remover sem executável</button>
+              <button className="secondary batch-delete" disabled={!games.length} onClick={() => removeMany(games)}>Remover todos os jogos</button>
+            </div>
+          </section>
+        } navigate={setPage} settings={settings} onChange={updateSettings} updates={<UpdateSettingsRow updater={updater}/>} onError={setToast}/>}
         {page === "Métricas" && <MetricsPage games={games} demo={screenshotMode}/>}
         <footer className="context-bar"><span><Activity size={14}/>{contextText}</span><b>{sessionRunning ? active.length===1?"1 sessão ativa":active.length+" sessões ativas" : "Pronto"}</b></footer>
       </main>

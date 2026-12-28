@@ -16,20 +16,33 @@ import { saveCover, useCover } from "../hooks/useLibraryMedia";
 import type { Game } from "../types";
 import { RemoveGameButton } from "./RemoveGameButton";
 
+// Virtualized cards can remount when scrolling. A right-click opens only once.
+const consumedPoints = new WeakSet<object>();
+
 export function LibraryPopover({
   label,
   trigger,
   children,
   active = false,
+  contextPoint,
   triggerClassName = 'launcher-trigger',
 }: {
   label: string;
   trigger: ReactNode;
   active?: boolean;
+  contextPoint?: {x:number;y:number};
   triggerClassName?: string;
   children: (close: () => void) => ReactNode;
 }) {
   const [open, set] = useState(false);
+  const pointer = useRef<typeof contextPoint>();
+  useLayoutEffect(() => {
+    if (contextPoint && !consumedPoints.has(contextPoint)) {
+      consumedPoints.add(contextPoint);
+      pointer.current = contextPoint;
+      set(true);
+    }
+  }, [contextPoint]);
   const anchor = useRef<HTMLButtonElement>(null),
     box = useRef<HTMLDivElement>(null);
   function close() {
@@ -41,7 +54,8 @@ export function LibraryPopover({
     const a = anchor.current!,
       b = box.current!;
     const place = () => {
-      const r = a.getBoundingClientRect();
+      const point = pointer.current;
+      const r = point ? {right:point.x + b.offsetWidth, top:point.y, bottom:point.y} : a.getBoundingClientRect();
       b.style.left =
         Math.max(
           8,
@@ -85,7 +99,7 @@ export function LibraryPopover({
       document.removeEventListener("keydown", key, true);
       window.removeEventListener("resize", place);
     };
-  }, [open]);
+  }, [open, contextPoint]);
   return (
     <>
       <button
@@ -95,7 +109,7 @@ export function LibraryPopover({
         aria-haspopup="dialog"
         data-active={active}
         ref={anchor}
-        onClick={() => set(!open)}
+        onClick={() => {pointer.current=undefined; set(!open)}}
       >
         {trigger}
       </button>
@@ -119,11 +133,15 @@ export function LibraryPopover({
 
 export function GameOptions({
   game,
+  contextPoint,
+  groupActions,
   edit,
   remove,
   notify,
 }: {
   game: Game;
+  contextPoint?: {x:number;y:number};
+  groupActions?: (close:()=>void)=>ReactNode;
   edit: () => void;
   remove: () => void;
   notify: (s: string) => void;
@@ -149,10 +167,11 @@ export function GameOptions({
         }}
       />
       <LibraryPopover
+        contextPoint={contextPoint}
         label={"Mais opções de " + game.name}
         trigger={<Ellipsis size={19} />}
       >
-        {(close) => (
+        {(close) => groupActions ? groupActions(close) : (
           <>
             <button
               onClick={() => {

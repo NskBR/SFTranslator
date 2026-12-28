@@ -10,6 +10,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { Feedback } from "./Feedback";
 import { SessionTabs } from "./SessionTabs";
 import { SessionPage } from "../pages/UtilityPages";
+import { enginePresentation, isTestOnlyGame } from "../engines";
 import type { Game } from "../types";
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(async () => undefined),
@@ -133,6 +134,9 @@ it("filters new sessions by engine without launching until a game is chosen", ()
   expect(screen.getByRole("option").textContent).toBe("Jogo B");
   expect(launch).not.toHaveBeenCalled();
   fireEvent.keyDown(screen.getByRole("listbox"), {key:"ArrowRight"});
+  expect(screen.getByRole("button",{name:"Godot"}).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByText("Nenhum jogo disponível")).toBeTruthy();
+  fireEvent.keyDown(screen.getByRole("listbox"), {key:"ArrowRight"});
   expect(screen.getByRole("button",{name:"Todos"}).getAttribute("aria-pressed")).toBe("true");
   fireEvent.click(screen.getByRole("button",{name:"Todos"}));
   fireEvent.click(screen.getByRole("option",{name:/Jogo B/}));
@@ -142,7 +146,7 @@ it("filters new sessions by engine without launching until a game is chosen", ()
 it("keeps every engine visible even with an empty library", () => {
   render(<SessionTabs tabs={[]} games={[]} select={vi.fn()} launch={vi.fn()} />);
   fireEvent.click(screen.getByRole("button", {name:"Nova sessão"}));
-  for (const name of ["Todos","Unity","Unreal","RPG Maker","Ren'Py"]) {
+  for (const name of ["Todos","Unity","Unreal","RPG Maker","Ren'Py","Godot"]) {
     expect(screen.getByRole("button",{name}).textContent).toBe(name+"0");
   }
 });
@@ -161,4 +165,11 @@ it("dismisses only the current console notice and can reopen it without losing t
  expect(dismiss).toHaveBeenLastCalledWith();
  rerender(<SessionPage {...props} dismissedDiagnosis={diagnosis} lines={[diagnosis,{...diagnosis}]}/>);
  expect(screen.getByRole("alert")).toBeTruthy();
+});
+
+it("offers translation for compatible Godot games without test registration", () => {
+  expect(enginePresentation("Godot").translationAvailable).toBe(true);
+  for (const runtime of ["3.5.2 · PCK externo", "3.6.2 · PCK externo", "4.7.2 · PCK integrado"]) {
+    expect(isTestOnlyGame({ ...game, engine: "Godot", runtime })).toBe(false);
+  }
 });

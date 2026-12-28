@@ -25,7 +25,7 @@ afterEach(() => {
   localStorage.clear();
   vi.unstubAllGlobals();
 });
-function library(onRescan?: () => void) {
+function library(onRescan?: () => void, onRemoveMany?: (items:typeof games)=>Promise<boolean>) {
   const noop = vi.fn(),
     onLocate = vi.fn(),
     onConsole = vi.fn(),
@@ -56,6 +56,7 @@ function library(onRescan?: () => void) {
         onLaunch={onLaunch}
         onStop={noop}
         onDelete={noop}
+        onRemoveMany={onRemoveMany}
         activeGameIds={[games[1].id]}
         onConsole={onConsole}
         missingIds={new Set([games[0].id])}
@@ -148,4 +149,48 @@ it("pins scanned games until seen, preserving the current target and remaining b
   fireEvent.pointerLeave(rows()[0]);
   expect(screen.queryByText("NOVO")).toBeNull();
   expect(rows()[0].textContent).toContain("To the Moon");
+});
+
+function picked() {
+  return screen.getAllByRole("article").filter(card=>card.hasAttribute("data-picked"));
+}
+it("selects visible games via Ctrl+A without hijacking the search input", () => {
+  const remove = vi.fn().mockResolvedValue(false);
+  library(undefined, remove);
+  fireEvent.keyDown(screen.getByLabelText("Buscar na biblioteca"), {key:"a", ctrlKey:true});
+  expect(picked()).toHaveLength(0);
+  fireEvent.keyDown(window, {key:"a",ctrlKey:true});
+  expect(picked()).toHaveLength(games.length);
+  click("Selecionar jogos");
+  expect(screen.getByRole("button",{name:/Remover da biblioteca/}).hasAttribute("disabled")).toBe(true);
+  click(/Desmarcar todos/);
+  expect(picked()).toHaveLength(0);
+  click("Favoritar Stray");
+  click(/Favoritos 1/);
+  fireEvent.keyDown(window,{key:"a",ctrlKey:true});
+  fireEvent.keyDown(window,{key:"Delete"});
+  expect(remove).toHaveBeenCalledWith([games[2]]);
+});
+it("supports single, Ctrl, Shift, Escape and right-click selection like SFDownloader", () => {
+  const remove = vi.fn().mockResolvedValue(false);
+  const {onLaunch}=library(undefined,remove);
+  const cards=screen.getAllByRole("article");
+  fireEvent.click(cards[0]);
+  expect(cards[0].dataset.picked).toBe("single");
+  fireEvent.click(cards[2],{shiftKey:true});
+  expect(picked()).toHaveLength(3);
+  fireEvent.keyDown(window,{key:"Escape"});
+  expect(picked()).toHaveLength(0);
+  fireEvent.click(cards[2]);
+  fireEvent.click(cards[0],{ctrlKey:true});
+  expect(cards[0].dataset.picked).toBe("multi");
+  fireEvent.contextMenu(cards[0]);
+  expect(picked()).toHaveLength(2);
+  click(/Remover da biblioteca/);
+  expect(remove).toHaveBeenCalledWith([games[0],games[2]]);
+  expect(onLaunch).not.toHaveBeenCalled();
+  fireEvent.click(cards[0],{ctrlKey:true});
+  expect(picked()).toEqual([cards[2]]);
+  fireEvent.contextMenu(cards[1]);
+  expect(picked()).toEqual([cards[1]]);
 });

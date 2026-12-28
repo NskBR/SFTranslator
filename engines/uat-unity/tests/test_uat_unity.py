@@ -612,6 +612,18 @@ class SafetyTests(unittest.TestCase):
              patch.object(uat, '_translate_pair', side_effect=[(True, 'Hello'), (False, 'Hello')]):
             self.assertEqual(uat.translate_text('こんにちは', 'auto', 'pb'), 'こんにちは')
 
+    def test_failed_word_count_ignores_warmup_and_unchanged_success(self):
+        with patch.object(uat, 'load_config', return_value={}), patch.object(uat, '_log') as log:
+            with patch.object(uat, '_translate_pair', return_value=(False, 'Hello there')):
+                uat.translate_text('Hello there', 'en', 'pb', warmup=True)
+                log.assert_not_called()
+                self.assertEqual(uat.translate_text('Hello there', 'en', 'pb'), 'Hello there')
+                log.assert_called_once_with('[METRIC] failed_words=2')
+            log.reset_mock()
+            with patch.object(uat, '_translate_pair', return_value=(True, 'Elena')):
+                uat.translate_text('Elena', 'en', 'pb')
+                log.assert_not_called()
+
     def test_translation_normalizes_combining_accents(self):
         config = {'flow_mode': 'direct'}
         with patch.object(uat, 'load_config', return_value=config), \

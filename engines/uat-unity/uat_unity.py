@@ -556,7 +556,7 @@ def _translate_pair(text, source, target):
             _session_pairs[key] = translation
     return True, translation.translate(text)
 
-def translate_text(text, from_code, to_code):
+def translate_text(text, from_code, to_code, *, warmup=False):
     '''Traduz diretamente ou em cadeia, sempre no mesmo processo Argos.'''
     if not text:
         return ''
@@ -582,8 +582,14 @@ def translate_text(text, from_code, to_code):
                 return _translate_pair(span, source, target)
 
             ok, translated = _translate_preserving_emoji(text, translate_span)
-            return unicodedata.normalize('NFC', translated) if ok else text
+            if ok:
+                return unicodedata.normalize('NFC', translated)
+            if not warmup:
+                _log('[METRIC] failed_words={}'.format(len(text.split())))
+            return text
     except Exception as error:
+        if not warmup:
+            _log('[METRIC] failed_words={}'.format(len(text.split())))
         _log('[translate] erro: {}'.format(error))
         return text
 
@@ -751,11 +757,12 @@ def stop_server():
 def _run_server_forever():
     '''Modo __server__: sobe e fica de pe (para build exe / isolado).'''
     start_server()
+    _log('[METRIC] failed_words=0')
     if os.environ.get("SFTRANSLATOR_UNITY_SESSION") == "1":
         cfg = load_config()
         source = cfg.get("source_language", "en")
         example = "おはようございます。" if source == "ja" else "Good morning."
-        translate_text(example, source, cfg.get("target_language", "pb"))
+        translate_text(example, source, cfg.get("target_language", "pb"), warmup=True)
     _log('Modo servidor. Ctrl+C para parar. Porta {}.'.format(server_port()))
     try:
         while True:

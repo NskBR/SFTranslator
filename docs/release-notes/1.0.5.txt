@@ -1,0 +1,16 @@
+SFTranslator 1.0.5
+
+Adições
+- Godot — Adicione jogos offline compatíveis com Godot 3.5, 3.6 e 4 pela biblioteca ou pela varredura de pastas. O SFTranslator identifica a versão e seleciona a integração para pacotes PCK externos ou incorporados ao executável.
+- Tradução local — Traduza diálogos, escolhas, menus e dicas de interface com os modelos já instalados. As traduções ficam salvas por jogo e fluxo de idiomas para as próximas sessões.
+- Seleção múltipla — Use Ctrl + clique para selecionar jogos, Shift + clique para marcar um intervalo e Ctrl + A para selecionar os resultados visíveis. Clique com o botão direito para favoritar ou remover o grupo.
+- Limpeza da biblioteca — Em Configurações → Arquivos, remova todos os cadastros ou apenas os jogos com executável ausente. Os caches continuam disponíveis.
+- Cache por jogo — Clique no card para consultar traduções, palavras frequentes e falhas registradas. A lixeira apaga todos os idiomas do jogo após confirmação.
+
+Melhorias
+- Tempo de resposta — O Godot acompanha as mudanças de texto na tela e evita pedidos repetidos. Em testes locais com Godot 4 e tradução do inglês para o português, a mediana para falas novas caiu de 442 para 133 ms.
+- Texto formatado — A tradução preserva ícones, variáveis e bônus de atributos nas escolhas. Em diálogos com revelação progressiva, a fala traduzida aparece ao fim da digitação.
+
+Correções
+- Troca de falas — Respostas atrasadas deixam de substituir o texto de uma fala mais recente.
+- Menus e tutoriais — Botões entre colchetes no Godot 3 e páginas de ajuda montadas dinamicamente no Godot 4 passam a ser traduzidos.

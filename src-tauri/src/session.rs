@@ -45,6 +45,15 @@ pub(crate) fn port() -> Result<u16, String> {
 
 pub(crate) fn session_log(app: &AppHandle, kind: &str, text: impl Into<String>) {
     let text = text.into();
+    if let Some(count) = metrics::failed_marker(&text) {
+        let id = CURRENT.with(|x| x.borrow().clone());
+        if !id.is_empty() {
+            if let Err(error) = metrics::record_failed_words(app, &id, count) {
+                eprintln!("Falha ao registrar palavras sem tradução: {error}");
+            }
+        }
+        return;
+    }
     if let Some(words) = metrics::word_marker(&text) {
         {
             let game_id = CURRENT.with(|x| x.borrow().clone());
@@ -389,7 +398,11 @@ fn run_game_session(
         );
         Ok(Some(format!("{key} · {mode}")))
     };
+    let mut godot_override = None;
     let mut child = match prepare().and_then(|tag| {
+        if game.engine == "Godot" {
+            godot_override = Some(engines::godot::configure(&mut command, &game, port)?);
+        }
         profile_tag = tag;
         spawn_streaming(command, &app, "jogo")
     }) {
@@ -422,6 +435,7 @@ fn run_game_session(
         }
     };
     let code = wait_for_game_exit(&mut child, marker.as_deref(), &app);
+    drop(godot_override);
     if let Some(process) = observer.as_mut() {
         process.kill().ok();
         process.wait().ok();

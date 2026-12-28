@@ -36,6 +36,7 @@ fn relevant(event: &notify::Event) -> bool {
             .to_string_lossy()
             .to_ascii_lowercase();
         candidate(path)
+            || name.ends_with(".pck")
             || matches!(
                 name.as_str(),
                 "unityplayer.dll"
@@ -300,6 +301,13 @@ fn scan(
             if link(&meta) {
                 continue;
             }
+            if meta.is_file() && index_path.is_some()
+                && path.extension().is_some_and(|s| s.eq_ignore_ascii_case("pck"))
+            {
+                if let Ok(modified) = meta.modified() {
+                    index.files.insert(path.with_extension("pck"), (meta.len(), modified));
+                }
+            }
             if meta.is_dir() {
                 dirs.push(path)
             } else if meta.is_file() && candidate(&path) {
@@ -352,6 +360,7 @@ fn scan(
             continue;
         }
         if only_new
+            && index.files.get(&file.with_extension("pck")) == previous.files.get(&file.with_extension("pck"))
             && index
                 .files
                 .get(file)
@@ -432,7 +441,7 @@ pub(super) async fn scan_games_folder(
         };
         let saved = load_settings(&app)?.auto_scan_folder;
         let index_path = if saved.as_deref() == Some(&folder) {
-            Some(database_path(&app)?.with_file_name("games-scan-index.json"))
+            Some(database_path(&app)?.with_file_name("games-scan-index-v2.json"))
         } else {
             None
         };
@@ -496,6 +505,7 @@ mod tests {
         let event = |kind, path: &str| notify::Event::new(kind).add_path(PathBuf::from(path));
         let create = EventKind::Create(CreateKind::Any);
         assert!(relevant(&event(create, "Game.exe")));
+        assert!(relevant(&event(create, "Game.pck")));
         assert!(relevant(&event(create, "RenPy")));
         assert!(!relevant(&event(create, "UnityCrashHandler64.exe")));
         assert!(!relevant(&event(create, "save.sav")));
@@ -507,6 +517,21 @@ mod tests {
             EventKind::Modify(ModifyKind::Any),
             "Player.log"
         )));
+    }
+
+    // Optional read-only validation of real exports (one directory per game).
+    #[test]
+    #[ignore = "requires SFT_GODOT_SAMPLES and SFT_GODOT_COUNT"]
+    fn scan_godot_exports() {
+        let folder = PathBuf::from(std::env::var_os("SFT_GODOT_SAMPLES").unwrap());
+        let expected: usize = std::env::var("SFT_GODOT_COUNT").unwrap().parse().unwrap();
+        let preview = scan(None, false, folder, vec![], &AtomicBool::new(false), |_| {}).unwrap();
+        for g in &preview.games {
+            println!("{} {} {:?}", g.name, g.engine, g.runtime);
+            assert_eq!(g.engine, "Godot");
+            assert!(!g.executable_path.ends_with(".console.exe"));
+        }
+        assert_eq!(preview.games.len(), expected);
     }
 
     #[test]

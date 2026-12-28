@@ -46,6 +46,7 @@ A biblioteca mostra os jogos recentes, os idiomas escolhidos e o estado da insta
 | RPG Maker MV/MZ | Plugin JavaScript para diálogos, escolhas e textos de interface que o plugin consegue alcançar. |
 | RPG Maker Unite | Integração Unity BepInEx/XUnity. |
 | RPG Maker 95, 2000/2003, XP/VX/VX Ace | OCR local experimental com sobreposição na janela do jogo. Depende dos idiomas OCR do Windows e do modo de exibição. |
+| [Godot 3.5, 3.6 e 4](engines/godot/README.md) | Tradução local de diálogos, escolhas e menus em jogos offline compatíveis com PCK externo ou integrado. |
 | Unreal | Integração UMG experimental em jogos Win64 compatíveis. A cobertura varia conforme a implementação da interface do jogo. |
 
 As versões de RPG Maker são sugeridas quando a estrutura do jogo permite a identificação, mas a escolha final é feita pelo usuário. Unreal continua experimental. Veja [arquitetura dos motores](docs/ENGINE_ARCHITECTURE.md) e [detalhes dos runtimes](RUNTIME.md) para limites e dependências.

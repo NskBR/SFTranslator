@@ -1,3 +1,4 @@
+import godot from "../assets/engines/godot.svg";
 import { CheckCircle2, CircleAlert, CircleHelp, Gamepad2 } from "lucide-react";
 import type { EngineHealth } from "../types";
 import rpgMaker from "../assets/engines/rpgmaker.png";
@@ -15,6 +16,11 @@ const engines: Record<
     description:
       "MV e MZ usam JavaScript. Unite usa XUnity. Versões anteriores usam OCR local.",
     component: "Servidor Argos",
+  },
+  Godot: {
+    image: godot,
+    description: "Traduz diálogos, escolhas e menus em jogos offline compatíveis com Godot 3.5, 3.6 e 4.",
+    component: "GDScript e Argos",
   },
   Unreal: {
     image: unreal,

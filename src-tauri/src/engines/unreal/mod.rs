@@ -2,12 +2,12 @@ mod detect;
 mod observer;
 mod bridge;
 
-use std::{fs, net::TcpListener, path::{Path, PathBuf}, process::Command, sync::{atomic::AtomicBool, Arc}};
+use std::{path::{Path, PathBuf}, sync::{atomic::AtomicBool, Arc}};
 
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 use super::{EngineAdapter, EngineMatch, EngineSession};
-use crate::{models_directory, pe_architecture, session::{session_log, spawn_streaming}, EngineHealth, Game};
+use crate::{pe_architecture, session::session_log, EngineHealth, Game};
 
 pub(super) struct Unreal;
 
@@ -62,40 +62,7 @@ impl EngineAdapter for Unreal {
             session_log(app, "system", "Unreal: apenas reconhecimento. Integração UMG indisponível para este pacote.");
             return Ok(EngineSession { server: None, port: None, log_tail: None, marker: None });
         }
-        let launcher = runtimes.join("unity/lt.exe");
-        if !launcher.is_file() {
-            return Err("Servidor Argos integrado não encontrado no aplicativo.".into());
-        }
-        let state = app.path().app_data_dir().map_err(|error| error.to_string())?
-            .join("unreal").join(&game.id);
-        fs::create_dir_all(&state).map_err(|error| error.to_string())?;
-        let port = TcpListener::bind("127.0.0.1:0")
-            .and_then(|listener| listener.local_addr())
-            .map_err(|error| format!("Não foi possível reservar porta local: {error}"))?.port();
-        let config = serde_json::json!({
-            "source_language": game.source_language,
-            "target_language": game.target_language,
-            "flow_mode": game.flow_mode,
-            "intermediate_language": game.intermediate_language.as_deref().unwrap_or("en"),
-            "server": {"port": port}
-        });
-        fs::write(state.join("unity_uat_config.json"),
-            serde_json::to_vec_pretty(&config).map_err(|error| error.to_string())?)
-            .map_err(|error| error.to_string())?;
-        let mut command = Command::new(&launcher);
-        if std::env::var_os("ARGOS_INTRA_THREADS").is_none() {
-            // Reserve CPU for the game on smaller machines.
-            let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
-            command.env("ARGOS_INTRA_THREADS", if cores >= 12 { "4" } else { "2" });
-        }
-        // Shared lt.exe uses this switch for pair reuse and internal warm-up.
-        command.arg("__server__")
-            .env("SFTRANSLATOR_UNITY_SESSION", "1")
-            .current_dir(launcher.parent().unwrap_or(runtimes))
-            .env("UAT_STATE_DIR", &state)
-            .env("UAT_MODELS_DIR", models_directory(app)?)
-            .env("PYTHONIOENCODING", "utf-8");
-        let mut server = spawn_streaming(command, app, "servidor Unreal")?;
+        let (mut server, port) = super::argos::start(app,game,runtimes,"unreal")?;
         let log_tail = match observer::start(app, game, runtimes, Some(port), stop_tail) {
             Ok(log_tail) => log_tail,
             Err(error) => {

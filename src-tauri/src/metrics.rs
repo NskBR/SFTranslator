@@ -6,6 +6,8 @@ use tauri::{AppHandle, Manager};
 #[serde(rename_all = "camelCase")]
 struct GameMetrics {
     words: u64,
+    #[serde(default)]
+    failed_words: Option<u64>,
     worked: bool,
     failed: bool,
 }
@@ -63,6 +65,25 @@ pub(crate) fn record_words(app: &AppHandle, game_id: &str, words: u64) -> Result
     })?
 }
 
+pub(crate) fn game_counts(app: &AppHandle, id: &str) -> Result<(u64, Option<u64>), String> {
+    with_store(app, |store| store.games.get(id).map(|g| (g.words, g.failed_words)).unwrap_or_default())
+}
+
+pub(crate) fn record_failed_words(app: &AppHandle, id: &str, count: u64) -> Result<(), String> {
+    with_store(app, |store| {
+        let game = store.games.entry(id.to_owned()).or_default();
+        if count == 0 && game.failed_words.is_some() { return Ok(()); }
+        game.failed_words = Some(game.failed_words.unwrap_or_default().saturating_add(count));
+        persist(app, store)
+    })?
+}
+
+pub(crate) fn failed_marker(line: &str) -> Option<u64> {
+    line.split_once("[METRIC] failed_words=").map(|(_, tail)| tail)
+        .or_else(|| line.split_once("TRAD_FAILED_WORDS: ").map(|(_, tail)| tail))?
+        .trim().parse().ok()
+}
+
 pub(crate) fn record_failure(app: &AppHandle, game_id: &str) -> Result<(), String> {
     with_store(app, |store| {
         let game = store.games.entry(game_id.to_owned()).or_default();
@@ -92,6 +113,14 @@ pub(crate) fn translation_metrics(app: AppHandle) -> Result<MetricsSnapshot, Str
 #[cfg(test)]
 mod tests {
     use super::word_marker;
+    #[test]
+    fn failure_metrics_require_an_explicit_count() {
+        assert_eq!(super::failed_marker("[METRIC] failed_words=9"), Some(9));
+        assert_eq!(super::failed_marker("[ OK ] TRAD_FAILED_WORDS: 4"), Some(4));
+        assert_eq!(super::failed_marker("session failed"), None);
+        let historical: super::GameMetrics = serde_json::from_str(r#"{"words":45,"worked":true,"failed":false}"#).unwrap();
+        assert_eq!(historical.failed_words, None);
+    }
     #[test]
     fn parses_only_explicit_success_markers() {
         assert_eq!(word_marker("[METRIC] words=12"), Some(12));

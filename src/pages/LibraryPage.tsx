@@ -5,10 +5,10 @@ import {
   LibraryPopover,
 } from "../components/LibraryTools";
 import { useWordCounts } from "../hooks/useLibraryMedia";
-import { RefreshCw, FolderSearch, ChevronDown, FileSearch, Star, SlidersHorizontal, ArrowRight } from "lucide-react";
+import { ListChecks, Trash2, RefreshCw, FolderSearch, ChevronDown, FileSearch, Star, SlidersHorizontal, ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { VirtualDownloadList } from "../components/VirtualItems";
-import { useEffect, useRef } from "react";
+import { useGameSelection } from "../hooks/useGameSelection";
 import {
   ArrowDown,
   Gamepad2,
@@ -125,6 +125,7 @@ export function LibraryPage({
   onLaunch,
   onStop,
   onDelete,
+  onRemoveMany,
   activeGameId,
   activeGameIds,
   onConsole,
@@ -152,14 +153,13 @@ export function LibraryPage({
   onLaunch: (game: Game) => void;
   onStop: (game: Game) => void;
   onDelete: (game: Game) => void;
+  onRemoveMany?: (games: Game[]) => Promise<boolean>;
   missingIds?: ReadonlySet<string>;
   onLocate?: (game: Game) => void;
   activeGameId?: string;
   activeGameIds?: string[];
   onConsole: (game: Game) => void;
 }) {
-  const cardClickTimer = useRef<ReturnType<typeof setTimeout>>();
-  useEffect(() => () => clearTimeout(cardClickTimer.current), []);
   const changeSortKey = (key: LibrarySortKey) =>
     setSort({ key, direction: key === "name" ? "asc" : "desc" });
   const toggleSortDirection = () =>
@@ -215,6 +215,33 @@ export function LibraryPage({
   const visible = newIds?.size || heldId
     ? [...groups[tab].filter(pinned), ...groups[tab].filter(g => !pinned(g))]
     : groups[tab];
+  const { ids, selected, select, selectAll, clear, removeSelected } = useGameSelection(visible, onRemoveMany);
+  const [context, setContext] = useState<{ id: string; x: number; y: number }>();
+  const groupActions = (close: () => void) => (
+    <>
+      <strong>{selected.length} de {visible.length} selecionados</strong>
+      <button disabled={selected.length === visible.length} onClick={() => {close(); selectAll();}}>Selecionar todos · Ctrl+A</button>
+      <button disabled={!selected.length} onClick={() => {close(); clear();}}>Desmarcar todos · Esc</button>
+      {!!selected.length && <>
+        <button onClick={() => {close(); favoriteSelection(true);}}><Star size={15}/>Favoritar</button>
+        <button onClick={() => {close(); favoriteSelection(false);}}>Desfavoritar</button>
+        <button className="batch-delete" disabled={selected.some(running)}
+          data-tip={selected.some(running) ? "Encerre os jogos selecionados primeiro" : undefined}
+          onClick={() => {close(); void removeSelected();}}>
+          <Trash2 size={15}/>Remover da biblioteca · Del
+        </button>
+      </>}
+    </>
+  );
+  function favoriteSelection(add: boolean) {
+    const next = new Set(favorites);
+    for (const {id} of selected) {
+      if (add) { next.add(id); localStorage.setItem("sft-fav:" + id, "1"); }
+      else { next.delete(id); localStorage.removeItem("sft-fav:" + id); }
+    }
+    setFavorites(next);
+    clear();
+  }
   const recent = allGames
     .filter((g) => g.lastLaunch && ["installed", "pending"].includes(status(g)))
     .sort((a, b) => Date.parse(b.lastLaunch!) - Date.parse(a.lastLaunch!));
@@ -242,6 +269,11 @@ export function LibraryPage({
           />
         </label>
         <div className="library-actions">
+          {hasGames && onRemoveMany && <LibraryPopover label="Selecionar jogos"
+            triggerClassName={`layout-switch selection-trigger ${selected.length ? "active" : ""}`}
+            trigger={<><ListChecks size={18}/>{!!selected.length && <small>{selected.length}</small>}</>}>
+            {groupActions}
+          </LibraryPopover>}
           <LibraryPopover
             label="Filtros"
             active={!!filters}
@@ -459,6 +491,20 @@ export function LibraryPage({
                 <article
                   className={`launcher-card ${missing ? "absent" : ""}`}
                   key={game.id}
+                  tabIndex={0}
+                  data-picked={ids.has(game.id) ? selected.length > 1 ? "multi" : "single" : undefined}
+                  onKeyDown={event => {
+                    if (event.target === event.currentTarget && (event.key === " " || event.key === "Enter")) {
+                      event.preventDefault();
+                      select(game.id, event);
+                    }
+                  }}
+                  onContextMenu={event => {
+                    if (!event.currentTarget.contains(event.target as Node)) return;
+                    event.preventDefault();
+                    if (!ids.has(game.id)) select(game.id, {ctrlKey:false,metaKey:false,shiftKey:false});
+                    setContext({id:game.id,x:event.clientX,y:event.clientY});
+                  }}
                   onPointerMove={isNew ? () => {
                     hold(game.id);
                     onSeen?.(game.id);
@@ -470,22 +516,13 @@ export function LibraryPage({
                       ? game.integrationStatus
                       : undefined
                   }
-                  onClick={(event) => {
-                    if (
-                      isRunning &&
-                      !(event.target as HTMLElement).closest("button")
-                    ) {
-                      clearTimeout(cardClickTimer.current);
-                      cardClickTimer.current = setTimeout(
-                        () => onConsole(game),
-                        350,
-                      );
-                    }
+                  onClick={event => {
+                    if (!(event.target as Element).closest("button,input")) select(game.id,event);
                   }}
-                  onDoubleClick={(event) => {
-                    if (!(event.target as HTMLElement).closest("button")) {
-                      clearTimeout(cardClickTimer.current);
-                      onSelect(game);
+                  onDoubleClick={event => {
+                    if (!(event.target as Element).closest("button,input") && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+                      if (isRunning) onConsole(game);
+                      else onSelect(game);
                     }
                   }}
                 >
@@ -619,6 +656,8 @@ export function LibraryPage({
                       </button>
                     )}
                     <GameOptions
+                      contextPoint={context?.id === game.id ? context : undefined}
+                      groupActions={onRemoveMany && ids.has(game.id) && selected.length > 1 ? groupActions : undefined}
                       game={game}
                       edit={() => onSelect(game)}
                       remove={() => onDelete(game)}

@@ -504,6 +504,7 @@ def translate_batch(texts, retries=2):
         for pname, pfunc in order:
             try:
                 result = pfunc(texts)
+                log.ok("TRAD_FAILED_WORDS: 0")
                 diff = sum(1 for t, r in zip(texts, result) if r and r != t)
                 log.api("{}: {}/{} traduzidos".format(pname, diff, len(texts)))
                 for t, r in zip(texts, result):
@@ -529,6 +530,7 @@ def translate_batch(texts, retries=2):
             except Exception as e:
                 log.error("Erro {}: {}".format(pname, e))
     log.error(">>> TODOS OS TRADUTORES FALHARAM")
+    log.ok("TRAD_FAILED_WORDS: {}".format(sum(len(t.split()) for t in texts)))
     return list(texts)
 
 # --- Worker continuo com delay entre chamadas ---

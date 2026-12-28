@@ -6,6 +6,7 @@ mod models;
 mod metrics;
 mod session;
 mod library;
+mod cache_admin;
 mod game_scan;
 mod feedback;
 mod game_report;
@@ -527,15 +528,10 @@ fn extract_icon(_executable: &Path) -> Option<String> {
 
 #[tauri::command]
 fn remove_game(app: AppHandle, game_id: String) -> Result<(), String> {
-    if session::running(&game_id){return Err("Encerre este jogo primeiro.".into())}
-    let _guard=library::DB.lock().unwrap();
-    let mut games = load_games(&app)?;
-    let original_len = games.len();
-    games.retain(|game| game.id != game_id);
-    if games.len() == original_len {
+    if cache_admin::forget(&app, vec![game_id], false)?.is_empty() {
         return Err("Jogo não encontrado na biblioteca.".into());
     }
-    save_games(&app, &games)
+    Ok(())
 }
 
 #[tauri::command]
@@ -828,6 +824,8 @@ pub fn run() {
             remove_game,
             configure_game,
             apply_unity_fix,
+            cache_admin::remove_games, cache_admin::cache_inventory,
+            cache_admin::cache_details, cache_admin::delete_game_cache,
             library::check_library, library::relocate_game,
             feedback::store_report, feedback::reports, feedback::export_reports, feedback::clear_reports,
             open_game_cache,
