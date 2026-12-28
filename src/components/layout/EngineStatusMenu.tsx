@@ -4,13 +4,13 @@ import { EngineLogo } from "../EngineCard";
 import { LibraryPopover } from "../LibraryTools";
 import "../../styles/engine-status.css";
 
-function status(item: EngineHealth) {
-  if (item.modelError) return ["missing", "Falha no modelo"];
-  if (!item.modelFound) return ["warn", "Modelo não instalado"];
+function status(item: EngineHealth): [string, string, "models"?] {
   if (item.native)
     return ["warn", item.native.size ? "Instalar motor" : "Ativar motor"];
   if (!item.sourceFound || !item.runtimeFound)
     return ["missing", "Falha no motor"];
+  if (item.modelError) return ["missing", "Falha no modelo", "models"];
+  if (!item.modelFound) return ["warn", "Modelo não instalado", "models"];
   if (item.updateVersion)
     return ["update", "Atualizar · v" + item.updateVersion];
   if (item.development) return ["warn", "Em desenvolvimento"];
@@ -60,8 +60,8 @@ export function EngineStatusMenu({
             <header>Status dos motores</header>
             {!health.length && <p role="status">Consultando motores…</p>}
             {health.map((item) => {
-              const [tone, label] = status(item);
-              const models = !item.modelFound || item.modelError;
+              const [tone, label, target] = status(item);
+              const models = target === "models";
               const Row = tone === "ok" ? "div" : "button";
               const pairs = item.missingModels
                 ?.map((id) => id.toUpperCase().replace("-", " → "))
@@ -86,7 +86,7 @@ export function EngineStatusMenu({
                       : () => {
                           close();
                           if (models) onModels(item.missingModels ?? []);
-                          else if (tone === "update" && onUpdate)
+                          else if (onUpdate)
                             onUpdate(item.engine);
                           else onManage();
                         }

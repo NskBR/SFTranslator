@@ -89,3 +89,20 @@ it("counts updates while preserving a model failure and targets the selected eng
  expect(document.querySelector(".engine-update-badge")).toBeNull();
  }finally{vi.unstubAllGlobals()}
 });
+
+it("opens the specific engine before language models on a fresh installation", () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  try {
+    const onEngineUpdate = vi.fn(), onModels = vi.fn();
+    const health = [{engine: "Godot", details: "", modelFound: false, sourceFound: true,
+      runtimeFound: false, native: { size: 1024, names: ["Argos"] }}];
+    render(<AppTitlebar visual={defaultVisual} health={health} version="1.1.0" page="Biblioteca"
+      compact onNavigate={vi.fn()} onModels={onModels} onEngineUpdate={onEngineUpdate}
+      onAbout={vi.fn()} onUpdate={vi.fn()} onMinimize={vi.fn()} onMaximize={vi.fn()}
+      onClose={vi.fn()} onDrag={vi.fn()}/>);
+    fireEvent.click(screen.getByRole("button", {name: "Status dos motores"}));
+    fireEvent.click(screen.getByText("Instalar motor"));
+    expect(onEngineUpdate).toHaveBeenCalledWith("Godot");
+    expect(onModels).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
+});

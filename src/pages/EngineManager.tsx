@@ -62,7 +62,7 @@ export function EngineManager({
     if (!card) return;
     card.scrollIntoView?.({ block: "nearest" });
     (
-      card.querySelector<HTMLElement>(".module-update:not(:disabled)") ?? card
+      card.querySelector<HTMLElement>(".native-controls button:not(:disabled), .module-update:not(:disabled)") ?? card
     ).focus({ preventScroll: true });
   }, [focus]);
   async function maintenance(
@@ -185,7 +185,7 @@ export function EngineManager({
             <EngineCard
               key={h.engine}
               health={h}
-              highlighted={focus?.engine === h.engine && !!m?.update}
+              highlighted={focus?.engine === h.engine}
               extraInfo={[m && description[m.id], h.native?.names.join(" + ")]
                 .filter(Boolean)
                 .join(" · ")}

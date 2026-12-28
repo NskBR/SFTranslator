@@ -314,3 +314,12 @@ it("checks one catalog every 20 seconds without installing or overlapping reques
     vi.useRealTimers();
   }
 });
+
+it("focuses the install action when navigating from a missing engine", async () => {
+  vi.mocked(invoke).mockResolvedValue([local]);
+  render(<EngineManager health={[{...health[0], modelFound: false, runtimeFound: false,
+    native: {size: 1048576, names: ["Argos"]}}]} focus={{engine: "Godot"}} games={[]} running={false}/>);
+  const install = await screen.findByText(/Instalar · 1 MiB/);
+  expect(install.closest("[data-highlighted=true]")).toBeTruthy();
+  expect(document.activeElement).toBe(install);
+});
