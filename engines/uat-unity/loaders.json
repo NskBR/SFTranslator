@@ -1,4 +1,7 @@
 {
+  "languageHints": {
+    "pt": ["jogar", "novo jogo", "continuar", "carregar jogo", "salvar jogo", "iniciar jogo", "opções", "configurações", "sair", "sair do jogo", "voltar", "retomar", "jogo salvo", "reiniciar", "idioma", "controles", "créditos", "som", "áudio", "tela cheia", "resolução", "aplicar", "fechar", "cancelar", "confirmar", "inventário", "missões", "carregando", "ofertas de hoje", "sem ofertas hoje", "em alta agora"]
+  },
   "packages": {
     "Mono-x64": {
       "bepinex": [

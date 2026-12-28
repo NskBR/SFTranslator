@@ -80,16 +80,16 @@
     },
     {
       "id": "unity",
-      "version": "1.0.0",
-      "minApp": "1.1.0",
+      "version": "1.0.1",
+      "minApp": "1.1.1",
       "files": [
         {
           "path": "uat-unity/loaders.json",
-          "size": 2410,
-          "sha256": "e00954746ad78bf4f30392e8076791430a0392c0a3c1e3d1b8261c4c832462f7"
+          "size": 2858,
+          "sha256": "ddb9c92a03c2e46b56fa7c25150c054b73f85654511dbebf986130760518a7e3"
         }
       ],
-      "signature": "rAYLW3SbtMzjm/Dp8LTYzz21qGeLlOiG/+LDb1OZpgNPC75uK8sH6kt3/W7uvTvqV7Ixxj1KvvWGb8AEXRmOBA=="
+      "signature": "ukWHEK1Ynu3oqWAKdWYNNutsdoFWF1mhGsBpwyqX18frqGSvLMqZIPfIDIpE0Onukw29TDbStlZcaBUhG2DGDg=="
     }
   ],
   "changelogs": {
@@ -126,6 +126,12 @@
       }
     ],
     "unity": [
+      {
+        "version": "1.0.1",
+        "improvements": [
+          "Reconhece menus curtos em português quando o fluxo espera inglês. O SFTranslator 1.1.1 avisa após encontrar três opções diferentes, sem alterar o idioma ou o cache."
+        ]
+      },
       {
         "version": "1.0.0",
         "additions": [

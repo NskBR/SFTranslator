@@ -1,5 +1,11 @@
 [
   {
+    "version": "1.0.1",
+    "improvements": [
+      "Reconhece menus curtos em português quando o fluxo espera inglês. O SFTranslator 1.1.1 avisa após encontrar três opções diferentes, sem alterar o idioma ou o cache."
+    ]
+  },
+  {
     "version": "1.0.0",
     "additions": [
       "Define as versões e os arquivos de verificação do BepInEx e do XUnity para o instalador."
