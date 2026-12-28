@@ -1,0 +1,56 @@
+{
+  "packages": {
+    "Mono-x64": {
+      "bepinex": [
+        "BepInEx 5.4.23.5 Mono x64",
+        "https://github.com/BepInEx/BepInEx/releases/download/v5.4.23.5/BepInEx_win_x64_5.4.23.5.zip",
+        "82f9878551030f54657792c0740d9d51a09500eeae1fba21106b0c441e6732c4"
+      ],
+      "xunity": [
+        "XUnity AutoTranslator 5.6.1 Mono",
+        "https://github.com/bbepis/XUnity.AutoTranslator/releases/download/v5.6.1/XUnity.AutoTranslator-BepInEx-5.6.1.zip",
+        "fbb7d1bbe2c7cc168da6dccbc500fb74786a85a548f52495c8a1592ac46407f5"
+      ]
+    },
+    "Mono-x86": {
+      "bepinex": [
+        "BepInEx 5.4.23.5 Mono x86",
+        "https://github.com/BepInEx/BepInEx/releases/download/v5.4.23.5/BepInEx_win_x86_5.4.23.5.zip",
+        "37651c79e40d6f909572a4f461ac25350bb3ef8fe7fbd29f1aa8791a33b84c82"
+      ],
+      "xunity": [
+        "XUnity AutoTranslator 5.6.1 Mono",
+        "https://github.com/bbepis/XUnity.AutoTranslator/releases/download/v5.6.1/XUnity.AutoTranslator-BepInEx-5.6.1.zip",
+        "fbb7d1bbe2c7cc168da6dccbc500fb74786a85a548f52495c8a1592ac46407f5"
+      ]
+    },
+    "IL2CPP-x64": {
+      "bepinex": [
+        "BepInEx 6.0.0-be.793 IL2CPP x64",
+        "https://builds.bepinex.dev/projects/bepinex_be/793/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.793%2Bdbc82f0.zip",
+        "5b63d7d0e92a2448ccd13b738ff95ff1cc1026c6d718555d4df8e6c824953ac4"
+      ],
+      "xunity": [
+        "XUnity AutoTranslator 5.6.1 IL2CPP",
+        "https://github.com/bbepis/XUnity.AutoTranslator/releases/download/v5.6.1/XUnity.AutoTranslator-BepInEx-IL2CPP-5.6.1.zip",
+        "9d6b26e9d4957459bdb64b6d4852edb39cd5e8d31c28e0a157cefd6510ada811"
+      ]
+    },
+    "IL2CPP-x86": {
+      "bepinex": [
+        "BepInEx 6.0.0-be.793 IL2CPP x86",
+        "https://builds.bepinex.dev/projects/bepinex_be/793/BepInEx-Unity.IL2CPP-win-x86-6.0.0-be.793%2Bdbc82f0.zip",
+        "6eb35cec828f16836674231b2ab4ab1db6c9953b7a11b34b8c8badba14218ed2"
+      ],
+      "xunity": [
+        "XUnity AutoTranslator 5.6.1 IL2CPP",
+        "https://github.com/bbepis/XUnity.AutoTranslator/releases/download/v5.6.1/XUnity.AutoTranslator-BepInEx-IL2CPP-5.6.1.zip",
+        "9d6b26e9d4957459bdb64b6d4852edb39cd5e8d31c28e0a157cefd6510ada811"
+      ]
+    }
+  },
+  "be794": {
+    "x64": "0db23e255f957d8c8e1eb5fa4c3a02487b14b9440eb2864abf30e9ec76ca1f60",
+    "x86": "926a28ee84976c8c26a45a3dbc706f5ae8abdd019dd0ed6bd3f1beafc1e6bfdc"
+  }
+}

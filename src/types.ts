@@ -53,6 +53,10 @@ export interface ThemePreferences {
 }
 
 export interface EngineHealth {
+  updateVersion?:string;
+  missingModels?: string[];
+  modelError?: boolean;
+  native?: { names: string[]; size: number } | null;
   engine: string;
   sourceFound: boolean;
   runtimeFound: boolean;
@@ -62,6 +66,7 @@ export interface EngineHealth {
 }
 
 export interface TranslationModel {
+  failed?: boolean;
   id: string;
   fromCode: string;
   fromName: string;
@@ -72,5 +77,5 @@ export interface TranslationModel {
   usedBy: number;
 }
 
-export type DownloadTask = {id:string; modelId:string; name:string; status:"baixando"|"concluído"|"erro"|"cancelado"; cancelling?:boolean; detail:string; progress:number};
+export type DownloadTask = {id:string;repair?:boolean; modelId:string; name:string; status:"baixando"|"concluído"|"erro"|"cancelado"; cancelling?:boolean; detail:string; progress:number};
 export type SessionLine = {time?:string;kind:string; text:string};

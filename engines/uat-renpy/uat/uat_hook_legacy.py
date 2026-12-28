@@ -158,7 +158,18 @@ atexit.register(_clear_session)
 
 _RENPY_PATTERN = re.compile(r'(\[[^\]]*\]|\{[^}]*\})')
 
-def _protect_renpy(text):
+def _compile_glossary(terms):
+    def literal(key):
+        left = r'(?<!\w)' if ord(key[0]) < 128 and key[0].isalnum() else ''
+        right = r'(?!\w)' if ord(key[-1]) < 128 and key[-1].isalnum() else ''
+        return left + re.escape(key) + right
+    if terms:
+        return re.compile(u'@@[0-9]+@@|' + u'|'.join(literal(k) for k in sorted(terms, key=len, reverse=True)), re.UNICODE)
+
+
+_GLOSSARY = _compile_glossary(CONFIG.get("sft_terms", {}))
+
+def _protect_renpy(text, use_terms=False):
     """Protege [variaveis] e {tags} do Ren'Py contra traducao.
     Usa placeholder @@N@@ que sobrevive a traducores (sem chars nulos)."""
     tokens = {}
@@ -167,6 +178,15 @@ def _protect_renpy(text):
         tokens[tok] = m.group(1)
         return tok
     protected = _RENPY_PATTERN.sub(_replacer, text)
+    if use_terms and _GLOSSARY:
+        def replace_term(match):
+            key = match.group()
+            if key in tokens:
+                return key
+            tok = "@@{}@@".format(len(tokens))
+            tokens[tok] = CONFIG["sft_terms"][key]
+            return tok
+        protected = _GLOSSARY.sub(replace_term, protected)
     return _protect_emojis(protected, tokens), tokens
 
 def _next_codepoint(text, index):
@@ -179,7 +199,7 @@ def _next_codepoint(text, index):
 
 def _emoji_codepoint(cp):
     return (0x1F000 <= cp <= 0x1FAFF or 0x1FC00 <= cp <= 0x1FFFF
-            or 0x2600 <= cp <= 0x27BF or 0x2300 <= cp <= 0x23FF)
+            or 0xE000 <= cp <= 0xF8FF or 0x2600 <= cp <= 0x27BF or 0x2300 <= cp <= 0x23FF)
 
 def _protect_emojis(text, tokens):
     out = []
@@ -219,18 +239,15 @@ def _protect_emojis(text, tokens):
             i = end
     return "".join(out)
 
-def _restore_renpy(text, tokens):
-    """Restaura [variaveis] e {tags} apos traducao.
-    Tenta tokens @@N@@ e tambem \x00_N_\x00 por compatibilidade."""
-    for tok, orig in tokens.items():
-        if tok in text:
-            # Argos pode devolver "@@1@@@@"; consome arrobas extras junto do token.
-            text = re.sub(re.escape(tok) + r'@+', lambda _m: orig, text)
-            text = text.replace(tok, orig)
-        else:
-            alt = tok.replace("@@", "\x00").replace("_", "")
-            if alt in text:
-                text = text.replace(alt, orig)
+def _restore_renpy(text, tokens, protected):
+    if tokens:
+        for tok in tokens:
+            text = text.replace(tok.replace("@@", "\x00"), tok)
+        # Consume extra @ only after identifying adjacent complete markers.
+        pattern = re.compile(r'(@@[0-9]+@@)@*?(?=@@[0-9]+@@|[^@]|$)')
+        if pattern.findall(text) != pattern.findall(protected):
+            raise ValueError("Marcadores de imagem ou texto alterados")
+        text = pattern.sub(lambda m: tokens[m.group(1)], text)
     return _sanitize_renpy_tags(text)
 
 _TAG_FIX = re.compile(r'(\{[^{}]*\})')
@@ -503,7 +520,9 @@ def translate_batch(texts, retries=2):
             log.warn("Retry {}/{}...".format(retry, retries))
         for pname, pfunc in order:
             try:
+                started = time.time()
                 result = pfunc(texts)
+                log.ok("TRAD_LATENCY_MS: {}".format(int((time.time() - started) * 1000)))
                 log.ok("TRAD_FAILED_WORDS: 0")
                 diff = sum(1 for t, r in zip(texts, result) if r and r != t)
                 log.api("{}: {}/{} traduzidos".format(pname, diff, len(texts)))
@@ -632,7 +651,7 @@ def _worker_loop():
                     trans = trans[0] if trans else prot
                 if not isinstance(trans, _str_type):
                     trans = _str_type(trans)
-                trans = _restore_renpy(trans, tokens)
+                trans = _restore_renpy(trans, tokens, prot)
                 _extract_words(orig, trans)
                 translated[i] = trans
                 log.hook("[WORKER] item {}: res={}".format(i, repr(trans[:60])))
@@ -687,19 +706,22 @@ def _translate_text(text, blocking=False):
             cached_value = _cache.get(text)
         if cached_value is not None:
             _unused, expected_tokens = _protect_renpy(text)
-            if all(value in cached_value for value in expected_tokens.values()):
+            if _protect_renpy(cached_value)[1] == expected_tokens:
                 return cached_value
             with _cache_lock:
                 _cache.pop(text, None)
             log.warn("Cache antigo sem tags/emoji foi descartado")
-        protected, tokens = _protect_renpy(text)
+        rules = CONFIG.get("sft_terms", {})
+        if text in rules and not _RENPY_PATTERN.search(text):
+            return rules[text]
+        protected, tokens = _protect_renpy(text, True)
         if blocking:
             # Traducao sincrona direto na API (o que vai pra tela)
             try:
                 res = translate_batch([protected])
                 translated = res[0] if res else protected
                 if translated and translated != protected:
-                    translated = _restore_renpy(translated, tokens)
+                    translated = _restore_renpy(translated, tokens, protected)
                     with _cache_lock:
                         _cache[text] = translated
                         _cache[protected] = translated

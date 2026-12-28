@@ -1,3 +1,4 @@
+import json
 import os
 import struct
 import sys
@@ -15,6 +16,18 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 import uat_unity as uat
+
+
+class ModuleTests(unittest.TestCase):
+    def test_loader_catalog_is_scoped_to_installation(self):
+        with open(os.path.join(ROOT, "loaders.json"), encoding="utf-8") as stream:
+            catalog = json.load(stream)
+        base = uat.DEPENDENCIES["Mono", "x64"]
+        catalog["packages"]["Mono-x64"]["xunity"][0] = "Test version"
+        with patch.dict(os.environ, {"SFT_VERIFIED_LOADERS": json.dumps(catalog)}):
+            self.assertEqual(uat._loader_manifest("Mono", "x64", None, None)["xunity"][0], "Test version")
+        with patch.dict(os.environ, {"SFT_VERIFIED_LOADERS": ""}):
+            self.assertEqual(uat._loader_manifest("Mono", "x64", None, None), base)
 
 
 def write_pe(path, machine):
@@ -655,6 +668,22 @@ class SafetyTests(unittest.TestCase):
         self.assertEqual(
             uat._translate_preserving_emoji('Hello 👋 friend!', model),
             (True, 'Olá 👋 amigo!'))
+
+    def test_choice_sprites_and_repeated_icons(self):
+        text = '<sprite name="heart"> Yes ♡\ue001' + '❤️' * 12
+        for swap in (False, True):
+            def model(span):
+                if swap and 'UATEMOJI' in span:
+                    span = span.replace('UATEMOJI0 Yes UATEMOJI1', 'UATEMOJI1 Yes UATEMOJI0')
+                return True, span.replace('Yes', 'Sim')
+            self.assertEqual(uat._translate_preserving_emoji(text, model), (True, text.replace('Yes', 'Sim')))
+
+    def test_glossary_preserves_names_and_whole_words(self):
+        terms = {"Moon": "Lua", "Moon Inn": "Pousada", "Alex": "Alex"}
+        model = lambda s: (True, s.replace("Hello", "Olá").replace("Alex", "Wrong"))
+        self.assertEqual(uat._translate_preserving_emoji("Hello Alex ❤️ Moon Inn Moons", model, terms),
+                         (True, "Olá Alex ❤️ Pousada Moons"))
+        self.assertEqual(uat._translate_preserving_emoji("Moon", model, terms), (True, "Lua"))
 
     def test_emoji_only_skips_model(self):
         with patch.object(uat, 'load_config', return_value={'flow_mode': 'direct'}), \

@@ -25,7 +25,7 @@ afterEach(() => {
   localStorage.clear();
   vi.unstubAllGlobals();
 });
-function library(onRescan?: () => void, onRemoveMany?: (items:typeof games)=>Promise<boolean>) {
+function library(onRescan?: () => void, onRemoveMany?: (items:typeof games)=>Promise<boolean>, missingIds = new Set([games[0].id])) {
   const noop = vi.fn(),
     onLocate = vi.fn(),
     onConsole = vi.fn(),
@@ -59,7 +59,7 @@ function library(onRescan?: () => void, onRemoveMany?: (items:typeof games)=>Pro
         onRemoveMany={onRemoveMany}
         activeGameIds={[games[1].id]}
         onConsole={onConsole}
-        missingIds={new Set([games[0].id])}
+        missingIds={missingIds}
         onLocate={onLocate}
       />
     );
@@ -193,4 +193,10 @@ it("supports single, Ctrl, Shift, Escape and right-click selection like SFDownlo
   expect(picked()).toEqual([cards[2]]);
   fireEvent.contextMenu(cards[1]);
   expect(picked()).toEqual([cards[1]]);
+});
+
+it("distinguishes a running game from an installed game", () => {
+  library(undefined, undefined, new Set());
+  expect(screen.getByText("Em execução").querySelector(".dot.running")).toBeTruthy();
+  expect(screen.getAllByText("Instalado")[0].querySelector(".dot.installed")).toBeTruthy();
 });

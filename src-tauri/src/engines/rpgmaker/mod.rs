@@ -152,7 +152,7 @@ impl EngineAdapter for RpgMaker {
             return super::UNITY.start_session(app, &unity_game(game), runtimes, stop_tail);
         }
         if self.translation_available(game) {
-            let launcher = runtimes.join("unity/lt.exe");
+            let launcher = crate::native::folder(runtimes,"argos").join("unity/lt.exe");
             if !launcher.is_file() {
                 return Err("Servidor Argos integrado não encontrado no aplicativo.".into());
             }
@@ -173,6 +173,7 @@ impl EngineAdapter for RpgMaker {
                 "target_language": game.target_language,
                 "flow_mode": game.flow_mode,
                 "intermediate_language": game.intermediate_language.as_deref().unwrap_or("en"),
+                "sft_terms": crate::cache_admin::center::rules(game)?,
                 "server": {"port": port}
             });
             fs::write(
@@ -239,7 +240,7 @@ impl EngineAdapter for RpgMaker {
 
     fn start_observer(&self, app: &AppHandle, game: &Game, runtimes: &Path, pid: u32) -> Result<Option<std::process::Child>, String> {
         if !matches!(game.runtime.as_deref(), Some("95" | "2000/2003" | "XP" | "VX" | "VX Ace")) { return Ok(None); }
-        let launcher = runtimes.join("unity/lt.exe");
+        let launcher = crate::native::folder(runtimes,"argos").join("unity/lt.exe");
         let cache = crate::library::prepare(game)?;
         fs::create_dir_all(&cache).map_err(|error| error.to_string())?;
         let state = app.path().app_data_dir().map_err(|error| error.to_string())?.join("rpgmaker").join(&game.id);
@@ -250,16 +251,17 @@ impl EngineAdapter for RpgMaker {
             .env("UAT_OCR_CACHE", cache.join("ocr.json"))
             .env("UAT_OCR_CAPTURE", state.join("ocr-capture.png"))
             .env("PYTHONIOENCODING", "utf-8")
-            .current_dir(runtimes.join("unity"));
+            .current_dir(crate::native::folder(runtimes,"argos").join("unity"));
         session_log(app, "system", format!("Iniciando OCR experimental para RPG Maker {} (PID {pid}).", game.runtime.as_deref().unwrap_or("?")));
         Ok(Some(spawn_streaming(command, app, "OCR RPG Maker")?))
     }
 
     fn health(&self, runtimes: Option<&Path>, models_present: bool) -> EngineHealth {
         EngineHealth {
+            native: None,
             engine: self.name().into(),
             source_found: true,
-            runtime_found: runtimes.is_some_and(|root| root.join("unity/lt.exe").is_file()),
+            runtime_found: runtimes.is_some_and(|root| crate::native::folder(root,"argos").join("unity/lt.exe").is_file()),
             model_found: models_present,
             development: false,
             details: "MV/MZ usam plugin JavaScript; Unite usa BepInEx/XUnity; 95, 2000/2003 e RGSS usam OCR local, sujeito ao idioma OCR e ao modo de janela.".into(),
@@ -267,7 +269,7 @@ impl EngineAdapter for RpgMaker {
     }
 
     fn runtime_ready(&self, runtimes: &Path) -> bool {
-        runtimes.join("unity/lt.exe").is_file()
+        crate::native::folder(runtimes,"argos").join("unity/lt.exe").is_file()
     }
 }
 

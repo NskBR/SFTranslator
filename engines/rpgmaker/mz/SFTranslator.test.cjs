@@ -82,11 +82,11 @@ test("MZ translates dialogue before displaying it and protects control codes", a
 
 test("MZ translates choices without changing their indexes", async () => {
     const game = makeGame({ fetchImpl: async (_url, options) => response(`${JSON.parse(options.body).q}-PB`) });
-    game.message.setChoices(["Yes", "No"]);
+    game.message.setChoices(["❤️ Yes", "No \\I[12] 👩‍💻 ♡"]);
     game.window.startInput();
     assert.equal(game.window.startedChoices, undefined);
     await waitFor(() => !game.window._sfChoicesPending);
-    assert.deepEqual([...game.window.startedChoices], ["Yes-PB", "No-PB"]);
+    assert.deepEqual([...game.window.startedChoices], ["❤️ Yes-PB", "No-PB \\I[12] 👩‍💻 ♡"]);
 });
 
 test("MZ preserves page breaks between translated passages", async () => {
@@ -104,7 +104,7 @@ test("MV/MZ preserves message plugin tags without sending them to Argos", async 
     const original = "<WordWrap>\\c[1]New Go to School Quest has been added <br>\n<WordWrap>Open Quest Logs";
     const translated = await game.context.SFTranslatorRPGMaker.translateText(original);
     assert.equal(translated, "<WordWrap>\\c[1]PB:New Go to School Quest has been added <br>\n<WordWrap>PB:Open Quest Logs");
-    assert.deepEqual(requests, ["New Go to School Quest has been added ", "Open Quest Logs"]);
+    assert.deepEqual(requests, ["New Go to School Quest has been added", "Open Quest Logs"]);
 });
 
 test("failure displays the original and direct/chain caches stay separate", async () => {

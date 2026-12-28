@@ -84,8 +84,15 @@ fn install_hook(port:u16,engine_root: &Path, game: &Game, app: &AppHandle) -> Re
             fs::copy(&hook_destination, &backup).map_err(|error| error.to_string())?;
         }
     }
-    fs::copy(&hook_source, &hook_destination)
-        .map_err(|error| format!("Falha ao instalar o hook Ren'Py: {error}"))?;
+    if let Some(files) = crate::engine_modules::module("renpy") {
+        for (name, content) in files {
+            let relative = name.strip_prefix("uat-renpy/").ok_or("Módulo Ren'Py inválido.")?;
+            fs::write(root.join(relative), content).map_err(|e| format!("Falha ao instalar módulo Ren'Py: {e}"))?;
+        }
+    } else {
+        fs::copy(&hook_source, &hook_destination)
+            .map_err(|error| format!("Falha ao instalar o hook Ren'Py: {error}"))?;
+    }
 
     let config_path = root.join("uat/uat_config.json");
     let template_path = engine_root.join("uat/uat_config.json");
@@ -102,6 +109,7 @@ fn install_hook(port:u16,engine_root: &Path, game: &Game, app: &AppHandle) -> Re
     config["intermediate_language"] = serde_json::json!(game.intermediate_language);
     let cache_pair = renpy_cache_pair(game);
     let storage=crate::library::prepare(game)?;
+    config["sft_terms"] = crate::cache_admin::center::rules(game)?;
     config["cache_file"] = serde_json::json!(storage.join(format!("uat_cache_{cache_pair}.json")));
     config["words_file"] = serde_json::json!(storage.join(format!("uat_words_{cache_pair}.json")));
     if !config["local"].is_object() {
@@ -164,7 +172,7 @@ impl EngineAdapter for Renpy {
         runtimes: &Path,
         stop_tail: Arc<AtomicBool>,
     ) -> Result<EngineSession, String> {
-        let engine_root = runtimes.join("renpy");
+        let engine_root = crate::native::folder(runtimes,"renpy").join("renpy");
         let launcher = engine_root.join("lt.exe");
         if !launcher.is_file() {
             return Err(format!(
@@ -195,8 +203,9 @@ impl EngineAdapter for Renpy {
     }
 
     fn health(&self, runtimes: Option<&Path>, models_present: bool) -> EngineHealth {
-        let root = runtimes.map(|path| path.join("renpy"));
+        let root = runtimes.map(|path| crate::native::folder(path,"renpy").join("renpy"));
         EngineHealth {
+            native: None,
             engine: self.name().into(),
             source_found: root
                 .as_ref()
@@ -211,6 +220,6 @@ impl EngineAdapter for Renpy {
     }
 
     fn runtime_ready(&self, runtimes: &Path) -> bool {
-        runtimes.join("renpy/lt.exe").is_file()
+        crate::native::folder(runtimes,"renpy").join("renpy/lt.exe").is_file()
     }
 }

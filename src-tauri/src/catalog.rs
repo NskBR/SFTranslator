@@ -36,19 +36,48 @@ pub fn load_catalog(root: &Path) -> Vec<Value> {
     pairs.into_values().collect()
 }
 
-pub fn installed_packages(root: &Path) -> BTreeMap<String, Value> {
-    fs::read_dir(root.join("packages"))
-        .ok()
+pub fn valid_model(path: &Path) -> bool {
+    fs::metadata(path.join("model/model.bin")).is_ok_and(|m| m.is_file() && m.len() > 0)
+}
+
+pub fn package_status(
+    root: &Path,
+) -> (BTreeMap<String, Value>, std::collections::BTreeSet<String>) {
+    let mut installed = BTreeMap::new();
+    let mut failed = std::collections::BTreeSet::new();
+    for entry in fs::read_dir(root.join("packages"))
         .into_iter()
         .flatten()
         .flatten()
-        .filter(|entry| !entry.file_name().to_string_lossy().starts_with('.'))
-        .filter_map(|entry| {
-            let value: Value =
-                serde_json::from_slice(&fs::read(entry.path().join("metadata.json")).ok()?).ok()?;
-            Some((pair_id(&value)?, value))
-        })
-        .collect()
+    {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with('.') {
+            continue;
+        }
+        let path = entry.path();
+        let metadata = fs::read(path.join("metadata.json"))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+        if let Some((id, value)) = metadata.and_then(|v| pair_id(&v).map(|id| (id, v))) {
+            if valid_model(&path) {
+                installed.insert(id, value);
+            } else {
+                failed.insert(id);
+            }
+        } else if let Some((pair, _)) = name
+            .strip_prefix("translate-")
+            .and_then(|n| n.rsplit_once('-'))
+        {
+            failed.insert(pair.replace('_', "-"));
+        }
+    }
+    failed.retain(|id| !installed.contains_key(id));
+    (installed, failed)
+}
+
+pub fn installed_packages(root: &Path) -> BTreeMap<String, Value> {
+    package_status(root).0
 }
 
 #[cfg(test)]
@@ -85,6 +114,9 @@ mod tests {
         )
         .unwrap();
         assert!(!load_catalog(&root).is_empty());
+        assert!(package_status(&root).1.contains("xx-yy"));
+        fs::create_dir_all(package.join("model")).unwrap();
+        fs::write(package.join("model/model.bin"), b"fixture").unwrap();
         let installed = installed_packages(&root);
         assert_eq!(installed.len(), 1);
         assert!(installed.contains_key("xx-yy"));

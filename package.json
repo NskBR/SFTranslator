@@ -1,9 +1,11 @@
 {
   "name": "uat-desktop",
   "private": true,
-  "version": "1.0.5",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
+    "engines:sign": "node scripts/engine-catalog.mjs sign",
+    "engines:check": "node scripts/engine-catalog.mjs check",
     "dev": "vite",
     "build": "tsc && vite build",
     "test:rpgmaker": "node --test engines/rpgmaker/mz/SFTranslator.test.cjs",

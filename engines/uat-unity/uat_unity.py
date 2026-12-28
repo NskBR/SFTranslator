@@ -52,6 +52,7 @@ import urllib.error
 import http.server
 import re as _re
 import regex as _regex
+from functools import lru_cache
 import unicodedata
 
 # Jogos japoneses/chineses frequentemente vivem em caminhos que nao cabem na
@@ -462,18 +463,38 @@ def cache_path():
 # =========================================================================
 _translate_lock = threading.Lock()
 _language_mismatch_warnings = set()
-_emoji_grapheme = _regex.compile(r'\X')
-_emoji_codepoint = _regex.compile(r'[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]')
+_inline_image = r'(?i:<(?:sprite|quad|img)\b[^<>]*>)'
+_emoji_grapheme = _regex.compile(_inline_image + r'|\X')
+_emoji_codepoint = _regex.compile(
+    _inline_image + r'|[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Co}\u20e3\u2300-\u23ff\u2600-\u27bf]'
+)
 
 
-def _translate_preserving_emoji(text, translate):
-    """Keep complete emoji graphemes outside Argos, including ZWJ sequences."""
-    if not _emoji_codepoint.search(text):
+@lru_cache(maxsize=4)
+def _term_pattern(keys):
+    def literal(key):
+        left = r'(?<!\w)' if key[0].isascii() and key[0].isalnum() else ''
+        right = r'(?!\w)' if key[-1].isascii() and key[-1].isalnum() else ''
+        return left + _regex.escape(key) + right
+    return _regex.compile(_inline_image + '|' + '|'.join(literal(k) for k in sorted(keys, key=len, reverse=True)) + r'|\X')
+
+
+def _translate_preserving_emoji(text, translate, terms=None):
+    """Protect game symbols and longest matching literal terms across both stages."""
+    terms = terms or {}
+    if not terms and not _emoji_codepoint.search(text):
         return translate(text)
-    graphemes = _emoji_grapheme.findall(text)
-    emoji = [part for part in graphemes if _emoji_codepoint.search(part)]
-    if len(emoji) == len(graphemes):
-        return True, text
+    matcher = _term_pattern(tuple(terms)) if terms else _emoji_grapheme
+    graphemes = matcher.findall(text)
+    def protected(part):
+        return part in terms or _emoji_codepoint.search(part)
+    def render(part):
+        return part if _emoji_codepoint.search(part) else terms.get(part, part)
+    emoji = [render(part) for part in graphemes if protected(part)]
+    if not emoji:
+        return translate(text)
+    if all(protected(part) or part.isspace() for part in graphemes):
+        return True, ''.join(map(render, graphemes))
 
     marker_prefix = 'UATEMOJI'
     while marker_prefix in text:
@@ -482,7 +503,7 @@ def _translate_preserving_emoji(text, translate):
     parts = []
     index = 0
     for part in graphemes:
-        if _emoji_codepoint.search(part):
+        if protected(part):
             parts.append(markers[index])
             index += 1
         else:
@@ -490,17 +511,17 @@ def _translate_preserving_emoji(text, translate):
     ok, translated = translate(''.join(parts))
     if not ok:
         return False, text
-    if all(translated.count(marker) == 1 for marker in markers):
-        for marker, original in zip(markers, emoji):
-            translated = translated.replace(marker, original)
-        return True, translated
+    pattern = _regex.compile(marker_prefix + r'[0-9]+')
+    if pattern.findall(translated) == markers:
+        originals = dict(zip(markers, emoji))
+        return True, pattern.sub(lambda m: originals[m.group()], translated)
 
     # Some models drop placeholders. Translate the text spans separately so
     # the original emoji and their order cannot be lost in that case.
     result = []
     span = []
     for part in graphemes + ['']:
-        if part and not _emoji_codepoint.search(part):
+        if part and not protected(part):
             span.append(part)
             continue
         if span:
@@ -518,7 +539,7 @@ def _translate_preserving_emoji(text, translate):
                 result.append(original)
             span.clear()
         if part:
-            result.append(part)
+            result.append(render(part))
     return True, ''.join(result)
 
 def _source_script_mismatch(text, source):
@@ -581,7 +602,7 @@ def translate_text(text, from_code, to_code, *, warmup=False):
                     return _translate_pair(intermediate, middle, target)
                 return _translate_pair(span, source, target)
 
-            ok, translated = _translate_preserving_emoji(text, translate_span)
+            ok, translated = _translate_preserving_emoji(text, translate_span, None if warmup else cfg.get("sft_terms"))
             if ok:
                 return unicodedata.normalize('NFC', translated)
             if not warmup:
@@ -648,7 +669,9 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             if not text or not to:
                 self._send(400, 'Missing text or target language')
                 return
+            started = time.perf_counter()
             translated = translate_text(text, frm, to)
+            _log('[METRIC] latency_ms={}'.format(round((time.perf_counter() - started) * 1000)))
             _log('[TRAD] {} -> {} | {} => {}'.format(
                 frm, to, str(text).replace('\n', ' ')[:180],
                 str(translated).replace('\n', ' ')[:180]))
@@ -683,7 +706,9 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         if not text or not to:
             self._send(400, json.dumps({'error': 'Missing text or target language'}), ctype='application/json')
             return
+        started = time.perf_counter()
         translated = translate_text(text, frm, to)
+        _log('[METRIC] latency_ms={}'.format(round((time.perf_counter() - started) * 1000)))
         _log('[TRAD] {} -> {} | {} => {}'.format(
             frm, to, str(text).replace('\n', ' ')[:180],
             str(translated).replace('\n', ' ')[:180]))
@@ -1225,13 +1250,20 @@ def _requires_794(metadata, unity_version):
 
 def _loader_manifest(runtime, architecture, metadata, unity_version):
     base = DEPENDENCIES[runtime, architecture]
+    hashes = _BE794_SHA256
+    # Only the desktop's install command supplies the verified dependency table.
+    if os.environ.get("SFT_VERIFIED_LOADERS"):
+        catalog = json.loads(os.environ["SFT_VERIFIED_LOADERS"])
+        packages = catalog["packages"][runtime + "-" + architecture]
+        base = {key: tuple(packages[key]) for key in ("bepinex", "xunity")}
+        hashes = catalog["be794"]
     if runtime != 'IL2CPP' or not _requires_794(metadata, unity_version):
         return base
     return dict(base, bepinex=(
         'BepInEx 6.0.0-be.794 IL2CPP ' + architecture,
         'https://builds.bepinex.dev/projects/bepinex_be/794/'
         'BepInEx-Unity.IL2CPP-win-' + architecture + '-6.0.0-be.794%2B54792c7.zip',
-        _BE794_SHA256[architecture]))
+        hashes[architecture]))
 
 def _managed_il2cpp_upgrade_needed(runtime, status, cfg, metadata_version, unity_version=None):
     installed = cfg.get('installation', {})

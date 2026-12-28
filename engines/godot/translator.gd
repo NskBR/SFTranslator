@@ -20,6 +20,8 @@ const MAX_REQUESTS = 2
 var available := []
 var active := {}
 var dirty := {}
+# Only controls with a confirmed translation need a pre-draw replay check.
+var replay := {}
 var waiting := {}
 var detached := {}
 var endpoint := ""
@@ -45,10 +47,12 @@ func _ready():
     source = OS.get_environment("SFT_GODOT_FROM")
     target = OS.get_environment("SFT_GODOT_TO")
     images.compile("(?i)\\[img(?:[= ][^\\]\\n]*)?\\][^\\[\\n]*\\[/img\\]")
-    separator.compile(images.get_pattern() + "|\\([+-]\\d+(?:[a-z]+)?\\)|\\[[^\\]\\n]+\\]|\\{[^{}\\n]*\\}|%(?:\\([^)]+\\))?[-+0-9.]*[sdif%]|\\r?\\n")
+    var icons = "(?:[#*0-9]\\x{fe0f}?\\x{20e3}|(?=[\\x{2300}-\\x{23ff}\\x{2600}-\\x{27bf}\\x{e000}-\\x{f8ff}\\x{1f000}-\\x{1faff}])\\X)"
+    separator.compile(images.get_pattern() + "|" + icons + "|\\([+-]\\d+(?:[a-z]+)?\\)|\\[[^\\]\\n]+\\]|\\{[^{}\\n]*\\}|%(?:\\([^)]+\\))?[-+0-9.]*[sdif%]|\\r?\\n")
     tags.compile("\\[[^\\]\\n]+\\]")
     letters.compile("\\p{L}")
     process_mode = Node.PROCESS_MODE_ALWAYS
+    process_priority = 1000 # after ordinary game UI updates
     for slot in range(MAX_REQUESTS):
         var request = HTTPRequest.new()
         request.timeout = 60
@@ -68,6 +72,8 @@ func _visit(node):
         _visit(child)
 
 func _watch(node):
+    if node.has_meta("_sft_caption"):
+        return
     if node is Label or node is Button or node is RichTextLabel or node is Label3D:
         if String(node.name).to_snake_case() in ["speaker_label", "player_name", "name_tag_inner", "name_tag_outer", "nametag_inner", "nametag_outer"]:
             return
@@ -85,9 +91,12 @@ func _mark(id):
 func _forget(node):
     var id = node.get_instance_id()
     if controls.has(id):
+        if controls[id].has("art"):
+            _restore_art(node, controls[id])
         # Reparenting emits removed + added for the same translated control.
         if not controls[id].output.is_empty():
             detached[id] = controls[id].output
+        replay.erase(id)
         controls.erase(id)
         dirty.erase(id)
         waiting.erase(id)
@@ -96,6 +105,14 @@ func _forget(node):
 
 func _process(delta):
     detached.clear()
+    # draw signals arrive too late to prevent a frame in the original language.
+    # Queue only exact resets, then use the normal markup and reveal checks.
+    for id in replay.keys():
+        var node = instance_from_id(id)
+        if not is_instance_valid(node) or not node.is_visible_in_tree():
+            replay.erase(id)
+        elif _read(node) == replay[id]:
+            dirty[id] = true
     elapsed += delta
     # Also cover Label3D, clipped controls and updates without redraw signals.
     var scan = elapsed >= 0.10
@@ -145,7 +162,14 @@ func _read(node) -> String:
 
 func _inspect(node, state, now):
     var raw: String = _read(node)
+    if state.has("art"):
+        if raw == state.art.raw and node.size == state.art.size:
+            return
+        _restore_art(node, state)
+        state.output = ""
     if raw == state.output or raw.is_empty() or raw.length() > 4096:
+        if raw == state.output and state.has("original"):
+            replay[node.get_instance_id()] = state.original
         state.last = raw
         return
     if raw != state.last:
@@ -153,7 +177,8 @@ func _inspect(node, state, now):
         var growing = not state.last.is_empty() and state.last != state.output and raw.begins_with(state.last)
         state.last = raw
         var partial = not node is Button and raw.rstrip(" \t\r\n").right(1) not in [".", "!", "?", "。", "！", "？", "]", ")"]
-        state.ready_at = now + 100 if growing or partial else now
+        var reset = raw == state.get("original", "")
+        state.ready_at = now + 100 if growing or (partial and not reset) else now
     if now < state.ready_at:
         dirty[node.get_instance_id()] = true
         return
@@ -196,8 +221,12 @@ func _apply(node, state, out):
     # character before changing the length, but translate during the reveal.
     if (node is Label or node is RichTextLabel) and node.visible_ratio < 1.0 and node.visible_characters >= 0:
         return
+    if _dynamic(node) and out != state.last and _keep_inline_art(node, state, state.last, out):
+        return
     state.output = out
     if out == _read(node):
+        state.erase("original")
+        replay.erase(node.get_instance_id())
         return
     var reveal = (node is Label or node is RichTextLabel) and node.visible_characters >= 0
     if _dynamic(node):
@@ -214,9 +243,91 @@ func _apply(node, state, out):
         node.visible_ratio = 1.0
     if not is_instance_valid(node) or _read(node) != out:
         return
+    state.original = state.last
+    replay[node.get_instance_id()] = state.original
     applied += 1
     if applied <= 5 or applied % 25 == 0:
         print("[SFTranslator] Godot | aplicados: ", applied, " | cache: ", hits, " | ",node.get_class())
+
+# add_image() inserts an ordinary space in get_parsed_text(). Clearing the
+# tag stack would destroy the texture. Keep the game in charge of the image
+# and render the translated caption in a mouse-transparent internal child.
+func _keep_inline_art(node, state, raw, out):
+    if not " " in raw or not node.has_method("get_line_width"):
+        return false
+    var font = node.get_theme_font("normal_font")
+    var px = node.get_theme_font_size("normal_font_size")
+    if node.get_line_count() > 1 + raw.count("\n"):
+        # Soft wrapping can change the measured width even on plain text.
+        return node.size.y > 0 and (raw.begins_with(" ") or raw.ends_with(" ") or "  " in raw)
+    var width = 0.0
+    for i in range(node.get_line_count()):
+        width += node.get_line_width(i)
+    if width <= 0 and node.size.x > 0:
+        return true
+    for line in raw.split("\n"):
+        width -= font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+    if width < 2:
+        return false
+    # Without a safe placement (e.g. a texture in the middle) leave it intact.
+    if node.get_line_count() != 1 or not node.has_method("get_visible_content_rect") or raw.begins_with(" ") == raw.ends_with(" "):
+        state.output = raw
+        return true
+    var caption = Label.new()
+    caption.set_meta("_sft_caption", true)
+    caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    caption.clip_text = true
+    caption.add_theme_font_override("font", font)
+    caption.add_theme_font_size_override("font_size", px)
+    caption.add_theme_constant_override("outline_size", node.get_theme_constant("outline_size"))
+    var colors = {}
+    for key in ["default_color", "font_outline_color", "font_shadow_color"]:
+        var color = node.get_theme_color(key)
+        caption.add_theme_color_override("font_color" if key == "default_color" else key, color)
+        colors[key] = color if node.has_theme_color_override(key) else null
+        node.add_theme_color_override(key, Color.TRANSPARENT)
+    caption.text = out.strip_edges()
+    caption.hide()
+    state.art = {"caption":caption, "colors":colors, "raw":raw, "size":node.size}
+    node.add_child(caption, false, Node.INTERNAL_MODE_BACK)
+    node.draw.connect(_place_caption.bind(node, state, caption), CONNECT_ONE_SHOT)
+    node.queue_redraw()
+    return true
+
+func _place_caption(node, state, caption):
+    # The visible rect is updated by the draw pass, not the text setter.
+    _finish_caption.call_deferred(node, state, caption)
+
+func _finish_caption(node, state, caption):
+    if not is_instance_valid(node) or not is_instance_valid(caption) or not state.has("art") or state.art.caption != caption:
+        return
+    var rect = node.get_visible_content_rect()
+    var prefix = state.art.raw.begins_with(" ")
+    var start = rect.end.x + 5 if prefix else 0.0
+    var end = node.size.x if prefix else rect.position.x - 5
+    var needed = caption.get_theme_font("font").get_string_size(caption.text, HORIZONTAL_ALIGNMENT_LEFT, -1, caption.get_theme_font_size("font")).x
+    if not rect.has_area() or end - start < needed or _read(node) != state.art.raw:
+        state.output = state.art.raw
+        _restore_art(node, state)
+        return
+    caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if prefix else HORIZONTAL_ALIGNMENT_RIGHT
+    caption.position = Vector2(start, rect.position.y)
+    caption.size = Vector2(end - start, rect.size.y)
+    caption.show()
+    applied += 1
+
+func _restore_art(node, state):
+    var art = state.art
+    state.erase("art")
+    for key in art.colors:
+        if art.colors[key] == null:
+            node.remove_theme_color_override(key)
+        else:
+            node.add_theme_color_override(key, art.colors[key])
+    if is_instance_valid(art.caption):
+        art.caption.hide()
+        art.caption.queue_free()
 
 func _piece(piece: String):
     var key = piece.strip_edges()
@@ -237,6 +348,7 @@ func _piece(piece: String):
                 if not saved.is_empty():
                     cache[key] = saved
                     hits += 1
+                    _remember_source(key)
         if not cache.has(key):
             if not active.values().has(key) and pending.size() < 256:
                 pending[key] = true
@@ -278,3 +390,13 @@ func _complete(result, status, _headers, body, request):
             f.store_string(value)
             f.close()
             DirAccess.rename_absolute(path + ".tmp", path)
+            _remember_source(key)
+
+
+func _remember_source(key):
+    var path = folder.path_join(key.sha256_text() + ".src")
+    if not FileAccess.file_exists(path):
+        var f = FileAccess.open(path, FileAccess.WRITE)
+        if f:
+            f.store_string(key)
+            f.close()

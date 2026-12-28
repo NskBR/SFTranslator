@@ -9,6 +9,8 @@ $env:CARGO_TARGET_DIR = $buildTarget
 
 Push-Location $projectRoot
 try {
+    & node.exe scripts/engine-catalog.mjs check
+    if ($LASTEXITCODE -ne 0) { throw "Catalogo de motores desatualizado ou assinatura invalida." }
     & node.exe scripts/sync-versions.mjs
     if ($LASTEXITCODE -ne 0) { throw "A sincronizacao da versao falhou." }
     $npmVersion = (Get-Content -LiteralPath (Join-Path $projectRoot "package.json") -Raw | ConvertFrom-Json).version
@@ -18,7 +20,7 @@ try {
         throw "As versões de package.json ($npmVersion), tauri.conf.json ($tauriVersion) e Cargo.toml ($cargoVersion) precisam ser iguais."
     }
 
-    & (Join-Path $PSScriptRoot "prepare-runtimes.ps1")
+    & (Join-Path $PSScriptRoot "prepare-runtimes.ps1") -Distribution
     & npm.cmd run tauri -- build
     if ($LASTEXITCODE -ne 0) {
         throw "A geração do pacote Tauri falhou (código $LASTEXITCODE)."
@@ -43,6 +45,8 @@ try {
         $sha256.Dispose()
         $installerStream.Dispose()
     }
+    $catalogHash = (Get-FileHash -LiteralPath (Join-Path $releaseDirectory "native/native.json") -Algorithm SHA256).Hash.ToLowerInvariant()
+    Set-Content -LiteralPath (Join-Path $releaseDirectory "native/setup.sha256") -Value "$hash $catalogHash" -Encoding ASCII
     Set-Content -LiteralPath (Join-Path $releaseDirectory "SHA256SUMS.txt") -Value "$hash  $($artifacts[0].Name)" -Encoding ASCII
     Write-Host "Release pronta em: $releaseDirectory"
     Write-Host " - $($artifacts[0].Name) (SHA-256: $hash)"

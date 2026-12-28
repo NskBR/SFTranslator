@@ -1,4 +1,4 @@
-"""Stage a pinned UE4SS observer inside the installer; no runtime download."""
+"""Stage the pinned UE4SS observer for development or native distribution."""
 
 from hashlib import sha256
 from io import BytesIO
@@ -6,10 +6,11 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 import json
+import os
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DEST = ROOT / "src-tauri/resources/runtimes/unreal"
+DEST = Path(os.environ.get("SFT_NATIVE_STAGE", ROOT / "src-tauri/resources/runtimes")) / "unreal"
 SOURCE = ROOT / "engines/unreal/observer.lua"
 ARCHIVE = ROOT / "src-tauri/target/unreal-probe/UE4SS_v3.0.1-1147-g919ffaca.zip"
 URL = (

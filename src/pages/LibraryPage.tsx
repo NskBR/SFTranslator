@@ -561,7 +561,7 @@ export function LibraryPage({
                       <i
                         className={
                           "dot " +
-                          (missing ? "" : isRunning ? "ok" : install.kind)
+                          (missing ? "" : isRunning ? "running" : install.kind)
                         }
                       />
                       {missing

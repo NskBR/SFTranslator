@@ -1,0 +1,11 @@
+SFTranslator 1.1.0
+
+Adições
+- Gerenciador de motores — A aba Motores reúne os diagnósticos e as atualizações de Godot, RPG Maker, Unreal, Ren'Py e Unity.
+- Atualizações independentes — Baixe scripts de integração ou a lista de componentes do Unity sem reinstalar o aplicativo. As alterações valem a partir da próxima partida.
+- Manutenção de motores — Use o menu de três pontos para verificar arquivos, reparar pacotes, consultar o espaço ocupado e desinstalar. A confirmação mostra a estimativa de espaço liberado e as dependências que serão mantidas.
+
+Melhorias
+- Instalador reduzido — Baixe os componentes necessários na aba Motores ou ao iniciar um jogo. Os pacotes já instalados são compartilhados e podem ser usados offline.
+- Recuperação — Volte à versão anterior ou remova a cópia baixada para usar a versão integrada. Seus jogos, modelos e traduções são preservados.
+- Verificação — O aplicativo confere a assinatura e a integridade dos módulos antes de usá-los.

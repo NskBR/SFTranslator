@@ -26,12 +26,14 @@ export function LibraryPopover({
   active = false,
   contextPoint,
   triggerClassName = 'launcher-trigger',
+  align = 'end',
 }: {
   label: string;
   trigger: ReactNode;
   active?: boolean;
   contextPoint?: {x:number;y:number};
   triggerClassName?: string;
+  align?: "start" | "end";
   children: (close: () => void) => ReactNode;
 }) {
   const [open, set] = useState(false);
@@ -59,7 +61,7 @@ export function LibraryPopover({
       b.style.left =
         Math.max(
           8,
-          Math.min(innerWidth - b.offsetWidth - 8, r.right - b.offsetWidth),
+          Math.min(innerWidth - b.offsetWidth - 8, align==="start" && !point ? a.getBoundingClientRect().left : r.right - b.offsetWidth),
         ) + "px";
       b.style.top =
         (r.bottom + 8 + b.offsetHeight > innerHeight
@@ -99,7 +101,7 @@ export function LibraryPopover({
       document.removeEventListener("keydown", key, true);
       window.removeEventListener("resize", place);
     };
-  }, [open, contextPoint]);
+  }, [open, contextPoint, align]);
   return (
     <>
       <button

@@ -1,8 +1,9 @@
+import {EngineStatusMenu} from "./EngineStatusMenu";
 import {Database,Bug} from "lucide-react";
 import {Minus as WindowMinus, Maximize2 as WindowMaximize, X as WindowClose} from 'lucide-react';
 import {WindowControlSymbols} from "../ui/WindowControlSymbols";
 import type {VisualSettings} from "../../theme/visualSettings";
-import { Fragment, type MouseEvent, type RefObject } from "react";
+import { Fragment, useRef, type MouseEvent, type RefObject } from "react";
 import { Activity, Box, CircleHelp, Library, Maximize2, Minus, Terminal, X } from "../icons";
 import { BarChart3, Settings } from "../icons";
 import {defaultMark} from "../../theme/logoDesigns";
@@ -12,11 +13,11 @@ import type { EngineHealth, Game } from "../../types";
 
 const navigation = [
   ["Biblioteca", Library], ["Console", Terminal],
-  ["Cache",Database], ["Modelos", Box], ["Diagnósticos", Activity],
+  ["Cache",Database], ["Modelos", Box], ["Motores", Activity],
 ] as const;
 
-export function AppTitlebar({ downloads,notifications,onReport,health, version, updateVersion, onUpdate, onMinimize, onMaximize, onClose, onDrag,visual,page,onNavigate,onAbout,compact }: {
-  downloads?:React.ReactNode;notifications?:React.ReactNode;onReport?:()=>void;visual:VisualSettings;page:string;onNavigate:(p:string)=>void;onAbout:()=>void;compact:boolean;health: EngineHealth[]; version: string; updateVersion?: string; onUpdate: () => void;
+export function AppTitlebar({ onEngineUpdate, onModels, downloads,notifications,onReport,health, version, updateVersion, onUpdate, onMinimize, onMaximize, onClose, onDrag,visual,page,onNavigate,onAbout,compact }: {
+  onEngineUpdate?:(engine:string)=>void;onModels?:(ids:string[])=>void;downloads?:React.ReactNode;notifications?:React.ReactNode;onReport?:()=>void;visual:VisualSettings;page:string;onNavigate:(p:string)=>void;onAbout:()=>void;compact:boolean;health: EngineHealth[]; version: string; updateVersion?: string; onUpdate: () => void;
   onMinimize: () => void; onMaximize: () => void; onClose: () => void; onDrag: () => void;
 }) {
   const logo=useBrandLogo();
@@ -25,9 +26,37 @@ export function AppTitlebar({ downloads,notifications,onReport,health, version, 
   const order=apple?[2,0,1] as const:[0,1,2] as const;
   const handlers=[onMinimize,onMaximize,onClose],labels=['Minimizar','Maximizar','Fechar'];
   const controls=<div className="window-actions window-controls">{order.map(i=><button key={i} onClick={handlers[i]} className={i===2?'close window-close':''} aria-label={labels[i]}>{i===0?<WindowMinus size={16}/>:i===1?<><WindowMaximize className="window-maximize-standard" size={14}/><svg className="window-maximize-corners" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M5 2H2v3m9-3h3v3M2 11v3h3m9-3v3h-3"/></svg></>:<WindowClose size={17}/>}<WindowControlSymbols index={i as 0|1|2}/></button>)}</div>;
-  return <header className="titlebar" data-tauri-drag-region onMouseDown={event => { if (event.button === 0 && !(event.target as HTMLElement).closest("button")) onDrag(); }} onDoubleClick={event => { if (!(event.target as HTMLElement).closest("button")) onMaximize(); }}>
-    <div className="titlebar-leading">{visual.controls==='apple'&&visual.skin!=='classic98'&&controls}{visual.layout==='titlebar'?<><img src={logo} alt="SFTranslator" className="titlebar-logo"/><nav className="titlebar-nav">{navigation.map(([label,Icon])=><button key={label} aria-label={label} data-tip={label} aria-current={page===label?'page':undefined} onClick={()=>onNavigate(label)}><Icon size={17}/></button>)}</nav></>:<div className="titlebar-engines">{health.map(item => { const engine=item.engine; const online=Boolean(item.sourceFound&&item.runtimeFound&&!item.development); return <span key={engine} data-tip={item.details}><i className={`dot ${item.development?(item.runtimeFound?"warn":""):online?"ok":""}`}/>{item.development?`${engine==="RPG Maker"?"RPGM":engine} · dev`:engine==="RPG Maker"?"RPGM":engine}</span>; })}</div>}</div>
-    <div className="app-title" data-tauri-drag-region><strong className="sf-wordmark"><b><i>S</i><i>F</i></b>Translator</strong>{updateVersion && <button type="button" className="titlebar-update" onClick={onUpdate}>Atualização v{updateVersion}</button>}</div>
+  const dragOrigin = useRef<{ x: number; y: number } | null>(null);
+  const isTitleArea = (target: EventTarget) =>
+    target instanceof Element && !target.closest("button, a, input, select, textarea, .library-alerts, [role=dialog]");
+  return <header className="titlebar"
+    onPointerDown={event => {
+      if (event.button !== 0 || !isTitleArea(event.target)) return;
+      dragOrigin.current = { x: event.clientX, y: event.clientY };
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }}
+    onPointerMove={event => {
+      const start = dragOrigin.current;
+      if (!start || !(event.buttons & 1)) return;
+      // Starting a native drag on the first press swallows the double click.
+      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) < 4) return;
+      dragOrigin.current = null;
+      event.currentTarget.releasePointerCapture(event.pointerId);
+      onDrag();
+    }}
+    onLostPointerCapture={() => { dragOrigin.current = null; }}
+    onDoubleClick={event => {
+      if (event.button === 0 && isTitleArea(event.target)) onMaximize();
+    }}>
+    <div className="titlebar-leading">
+      {apple && controls}
+      {visual.layout==="titlebar" && <>
+        <img src={logo} alt="SFTranslator" className="titlebar-logo"/>
+        <nav className="titlebar-nav">{navigation.map(([label,Icon])=>label==="Motores"?null:<button key={label} aria-label={label} data-tip={label} aria-current={page===label?'page':undefined} onClick={()=>onNavigate(label)}><Icon size={17}/></button>)}</nav>
+      </>}
+      <EngineStatusMenu onUpdate={onEngineUpdate} health={health} onModels={onModels??(()=>onNavigate("Modelos"))} onManage={()=>onNavigate("Motores")}/>
+    </div>
+    <div className="app-title"><strong className="sf-wordmark"><b><i>S</i><i>F</i></b>Translator</strong>{updateVersion && <button type="button" className="titlebar-update" onClick={onUpdate}>Atualização v{updateVersion}</button>}</div>
     <div className="titlebar-trailing">{downloads}{notifications}<button className="report-trigger" aria-label="Relatar problema" data-tip="Relatar problema" onClick={onReport}><Bug size={16}/></button>{actions&&<div className="titlebar-quick-actions"><button onClick={()=>onNavigate('Configurações')} aria-label="Configurações"><Settings size={16}/></button><button onClick={()=>onNavigate('Métricas')} aria-label="Métricas"><BarChart3 size={16}/></button><button onClick={onAbout} aria-label="Sobre"><CircleHelp size={16}/></button></div>}{(visual.controls!=='apple'||visual.skin==='classic98')&&controls}</div>
   </header>;
 }

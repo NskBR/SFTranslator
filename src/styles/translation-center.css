@@ -1,0 +1,148 @@
+.tc-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 10px;
+  flex: none;
+  background: color-mix(in srgb, var(--bg) 80%, black);
+  border-radius: var(--radius);
+}
+.tc-tabs button,
+.tc-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.tc-tabs button {
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  height: 36px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text-2);
+  background: transparent;
+}
+.tc-tabs button:hover {
+  background: var(--panel);
+  color: var(--text);
+}
+.tc-tabs [aria-pressed="true"],
+.tc-tools .secondary[aria-pressed="true"] {
+  color: var(--text);
+  background: var(--ember-soft);
+  box-shadow: inset 0 -2px var(--ember);
+}
+.tc-tabs [aria-pressed="true"] svg {
+  color: var(--ember);
+}
+.tc-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow: auto;
+  flex: 1;
+  font-size: 13px;
+}
+.tc-tools > * {
+  flex: none;
+}
+.tc-picker,
+.tc-backup,
+.tc-table,
+.tc-terms {
+  padding: 12px;
+  background: color-mix(in srgb, var(--surface) 91%, transparent);
+  border-radius: var(--radius);
+}
+.tc-picker .ui-select {
+  min-width: 0;
+  flex: 1;
+}
+.tc-picker .ui-select:nth-child(2) {
+  flex: 0 1 200px;
+}
+.tc-tools input,
+.tc-tools textarea {
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--text);
+  border-radius: var(--radius-sm);
+  padding: 9px 12px;
+  font: inherit;
+  user-select: text;
+}
+.tc-tools input {
+  flex: 1;
+}
+.tc-tools textarea {
+  width: 100%;
+  resize: vertical;
+}
+.tc-tools .tc-table {
+  flex: 1;
+  min-height: 120px;
+  overflow: auto;
+  padding: 0 12px 12px;
+}
+.tc-table > p {
+  padding: 16px;
+}
+.tc-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 88px;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.tc-row > span {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  line-height: 1.5;
+}
+.tc-row > span:first-child {
+  color: var(--text-2);
+}
+.tc-row > button,
+.tc-row > .tc-line {
+  justify-self: end;
+}
+.tc-row form {
+  grid-column: 2/-1;
+  min-width: 0;
+}
+.tc-row form .tc-line {
+  justify-content: end;
+  margin-top: 8px;
+}
+.tc-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+  font-weight: 700;
+}
+.tc-tools .secondary,
+.tc-tools .primary {
+  height: 34px;
+  flex: none;
+}
+.tc-backup {
+  padding: 20px;
+}
+.tc-backup h2 {
+  font-size: 16px;
+  margin: 0;
+}
+.tc-backup p {
+  margin: 8px 0 16px;
+  overflow-wrap: anywhere;
+}
+.tc-tools p[role="alert"] {
+  color: var(--danger);
+}

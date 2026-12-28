@@ -85,3 +85,22 @@ it("keeps the translation settings when switching to game details", () => {
   fireEvent.click(screen.getByText("Tradução"));
   expect(screen.getByText("JA → EN → PB")).toBeTruthy();
 });
+
+it("prioritizes missing pairs from the engine dropdown without starting a download", () => {
+  const download = vi.fn();
+  render(
+    <Models
+      models={models.map((m) => ({ ...m, installed: false }))}
+      games={[game]}
+      focusIds={["1"]}
+      onOpenGame={vi.fn()}
+      onDelete={vi.fn()}
+      onDownload={download}
+    />,
+  );
+  const first = screen.getAllByRole("button", { name: /Baixar / })[0];
+  expect(first.getAttribute("aria-label")).toContain("Japanese");
+  expect(download).not.toHaveBeenCalled();
+  fireEvent.click(first);
+  expect(download).toHaveBeenCalledWith(expect.objectContaining({ id: "1" }));
+});

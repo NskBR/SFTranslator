@@ -1,12 +1,12 @@
 fn main() {
     if std::env::var("PROFILE").as_deref() == Ok("release") {
-        for asset in ["unity/lt.exe", "renpy/lt.exe", "manifest.json", "minisbd/en.onnx",
-            "unreal-59/version.txt", "unreal-59/ue4ss/UE4SS.dll", "unreal/version.txt", "unreal-legacy/version.txt", "unreal-legacy/ue4ss/UE4SS.dll",
-            "unreal/dwmapi.dll", "unreal/ue4ss/UE4SS.dll",
-            "unreal/ue4ss/Mods/SFTranslatorObserver/Scripts/main.lua"] {
-            assert!(std::path::Path::new("resources/runtimes").join(asset).is_file(),
-                "Motor integrado ausente: {asset}. Execute npm run runtimes antes do build de distribuição.");
-        }
+        println!("cargo:rerun-if-changed=../release/native/native.json");
+        println!("cargo:rerun-if-changed=../scripts/native_packages.py");
+        let status = std::process::Command::new("../.venv/Scripts/python.exe")
+            .args(["../scripts/native_packages.py", "verify"])
+            .status()
+            .expect("Execute npm run release para preparar os componentes nativos.");
+        assert!(status.success(), "Pacotes nativos ausentes ou inválidos.");
     }
     tauri_build::build()
 }

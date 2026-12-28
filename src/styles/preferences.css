@@ -143,6 +143,11 @@ html:not([data-interface-style="classic98"]) .preferences .settings-content {
 .preferences .settings-content > * {
   flex: none;
 }
+.settings-page.preferences {
+  width: 100%;
+  max-width: 1200px;
+  margin-inline: auto;
+}
 .settings-page.preferences .appearance-settings {
   --panel-gap: 6px;
   gap: var(--panel-gap);

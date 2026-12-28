@@ -20,6 +20,8 @@ const MAX_REQUESTS = 2
 var available := []
 var active := {}
 var dirty := {}
+# Only controls with a confirmed translation need a pre-draw replay check.
+var replay := {}
 var waiting := {}
 var detached := {}
 var endpoint := ""
@@ -45,10 +47,12 @@ func _ready():
     source = OS.get_environment("SFT_GODOT_FROM")
     target = OS.get_environment("SFT_GODOT_TO")
     images.compile("(?i)\\[img(?:[= ][^\\]\\n]*)?\\][^\\[\\n]*\\[/img\\]")
-    separator.compile(images.get_pattern() + "|\\([+-]\\d+(?:[a-z]+)?\\)|\\[[^\\]\\n]+\\]|\\{[^{}\\n]*\\}|%(?:\\([^)]+\\))?[-+0-9.]*[sdif%]|\\r?\\n")
+    var icons = "(?:[#*0-9]\\x{fe0f}?\\x{20e3}|(?=[\\x{2300}-\\x{23ff}\\x{2600}-\\x{27bf}\\x{e000}-\\x{f8ff}])\\X|[\\x{d83c}-\\x{d83e}][\\x{dc00}-\\x{dfff}][\\x{fe0e}\\x{fe0f}\\x{200d}]*)"
+    separator.compile(images.get_pattern() + "|" + icons + "|\\([+-]\\d+(?:[a-z]+)?\\)|\\[[^\\]\\n]+\\]|\\{[^{}\\n]*\\}|%(?:\\([^)]+\\))?[-+0-9.]*[sdif%]|\\r?\\n")
     tags.compile("\\[[^\\]\\n]+\\]")
     letters.compile("\\p{L}")
     pause_mode = Node.PAUSE_MODE_PROCESS
+    process_priority = 1000 # after ordinary game UI updates
     for slot in range(MAX_REQUESTS):
         var request = HTTPRequest.new()
         request.timeout = 60
@@ -88,6 +92,7 @@ func _forget(node):
         # Reparenting emits removed + added for the same translated control.
         if not controls[id].output.empty():
             detached[id] = controls[id].output
+        replay.erase(id)
         controls.erase(id)
         dirty.erase(id)
         waiting.erase(id)
@@ -96,6 +101,14 @@ func _forget(node):
 
 func _process(delta):
     detached.clear()
+    # draw signals arrive too late to prevent a frame in the original language.
+    # Queue only exact resets, then use the normal markup and reveal checks.
+    for id in replay.keys():
+        var node = instance_from_id(id)
+        if not is_instance_valid(node) or not node.is_visible_in_tree():
+            replay.erase(id)
+        elif _read(node) == replay[id]:
+            dirty[id] = true
     elapsed += delta
     # Also cover Label3D, clipped controls and updates without redraw signals.
     var scan = elapsed >= 0.10
@@ -134,6 +147,8 @@ func _read(node) -> String:
 func _inspect(node, state, now):
     var raw: String = _read(node)
     if String(node.name).to_lower() in ["label_version", "version_label"] or raw == state.output or raw.strip_edges().empty() or raw.length() > 4096:
+        if raw == state.output and state.has("original"):
+            replay[node.get_instance_id()] = state.original
         state.last = raw
         return
     if raw != state.last:
@@ -142,7 +157,8 @@ func _inspect(node, state, now):
         state.last = raw
         var stripped = raw.strip_edges()
         var partial = not node is Button and not stripped.substr(stripped.length() - 1, 1) in [".", "!", "?", "。", "！", "？", "]", ")"]
-        state.ready_at = now + 100 if growing or partial else now
+        var reset = raw == state.get("original", "")
+        state.ready_at = now + 100 if growing or (partial and not reset) else now
     if now < state.ready_at:
         dirty[node.get_instance_id()] = true
         return
@@ -150,7 +166,12 @@ func _inspect(node, state, now):
     if node is RichTextLabel:
         var plain = raw
         if node.bbcode_enabled:
-            plain = tags.sub(images.sub(raw, " ", true), "", true)
+            # Godot 3 excludes images from .text but counts them after layout.
+            plain = tags.sub(images.sub(raw, "", true), "", true)
+        if node.bbcode_text.empty() and not "\n" in raw:
+            var count = node.get_total_character_count()
+            if count == 0 or count > node.text.length():
+                return
         if plain != node.text:
             return
     # Plain buttons may use decorative brackets, not BBCode.
@@ -174,7 +195,7 @@ func _inspect(node, state, now):
             out += part
         out += token.get_string()
         offset = token.get_end()
-    var tail = _piece(raw.substr(offset))
+    var tail = _piece(content.substr(offset))
     if not ready or tail == null:
         waiting[node.get_instance_id()] = true
         return
@@ -190,6 +211,8 @@ func _apply(node, state, out):
         return
     state.output = out
     if out == _read(node):
+        state.erase("original")
+        replay.erase(node.get_instance_id())
         return
     var reveal = (node is Label or node is RichTextLabel) and node.visible_characters >= 0
     if node is RichTextLabel and node.bbcode_enabled:
@@ -200,6 +223,8 @@ func _apply(node, state, out):
         node.percent_visible = 1.0
     if not is_instance_valid(node) or _read(node) != out:
         return
+    state.original = state.last
+    replay[node.get_instance_id()] = state.original
     applied += 1
     if applied <= 5 or applied % 25 == 0:
         print("[SFTranslator] Godot | aplicados: ", applied, " | cache: ", hits, " | ",node.get_class())
@@ -227,6 +252,7 @@ func _piece(piece: String):
                 if not saved.empty():
                     cache[key] = saved
                     hits += 1
+                    _remember_source(key)
         if not cache.has(key):
             if not active.values().has(key) and pending.size() < 256:
                 pending[key] = true
@@ -269,3 +295,12 @@ func _complete(result, status, _headers, body, request):
             f.store_string(value)
             f.close()
             Directory.new().rename(path + ".tmp", path)
+            _remember_source(key)
+
+
+func _remember_source(key):
+    var path = folder.plus_file(key.sha256_text() + ".src")
+    var f = File.new()
+    if not f.file_exists(path) and f.open(path, File.WRITE) == OK:
+        f.store_string(key)
+        f.close()

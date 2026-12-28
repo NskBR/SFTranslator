@@ -281,8 +281,12 @@
 .launcher-status small {
   padding-left: 15px;
 }
+.launcher-status .dot.running {
+  background: var(--status-running);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-running) 24%, transparent);
+}
 .launcher-status .dot.installed {
-  background: var(--ready);
+  background: var(--status-installed);
 }
 .launcher-status .dot.pending {
   background: var(--status-warning);

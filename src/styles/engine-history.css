@@ -1,0 +1,170 @@
+.engine-manager button.module-notes {
+  padding: 3px 0;
+  font-size: 12px;
+  background: none;
+  border: 0;
+  color: var(--ember);
+  font-weight: 700;
+  cursor: pointer;
+}
+.module-notes:hover {
+  text-decoration: underline;
+}
+dialog.engine-history {
+  width: min(670px, 94vw);
+  max-height: 92vh;
+  padding: 0;
+  margin: auto;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 22px 85px #0007;
+  font: inherit;
+}
+.engine-history::backdrop {
+  background: #050813a3;
+  backdrop-filter: blur(4px);
+}
+.engine-history > div {
+  display: flex;
+  flex-direction: column;
+  max-height: 91vh;
+}
+.engine-history header,
+.engine-history footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 20px;
+  background: var(--panel);
+}
+.engine-history .history-logo {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  background: var(--bg);
+  border-radius: 12px;
+}
+.history-logo img {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+}
+.engine-history h2 {
+  font-size: 19px;
+  margin: 0;
+}
+.engine-history p {
+  font-size: 13px;
+  color: var(--text-2);
+  margin: 4px 0 0;
+}
+.engine-history p span {
+  margin: 0 5px;
+  color: var(--ember);
+}
+.engine-history header button {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  padding: 6px;
+}
+.history-body {
+  display: grid;
+  grid-template-columns: 145px 1fr;
+  min-height: 0;
+  height: min(330px, 55vh);
+}
+.history-body nav {
+  overflow: auto;
+  padding: 12px;
+  border-right: 1px solid var(--line);
+}
+.history-body nav button {
+  display: grid;
+  text-align: left;
+  width: 100%;
+  padding: 10px 12px;
+  gap: 3px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.history-body nav small {
+  font-weight: 600;
+  font-size: 11px;
+  color: var(--text-2);
+}
+.history-body nav button:hover {
+  background: var(--panel);
+}
+.history-body nav [aria-pressed="true"] {
+  background: var(--ember-soft);
+  color: var(--ember);
+  box-shadow: inset 3px 0 var(--ember);
+}
+.history-content,
+.history-diff {
+  overflow: auto;
+  padding: 16px 20px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.engine-history h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  padding: 8px 11px;
+  background: color-mix(in srgb, var(--group) 14%, transparent);
+  border-radius: 8px;
+  margin: 0;
+}
+.engine-history h4 svg,
+.engine-history li::marker {
+  color: var(--group);
+}
+.engine-history h4 span {
+  font-size: 11px;
+  border-radius: 10px;
+  padding: 2px 6px;
+  background: color-mix(in srgb, var(--group) 22%, transparent);
+}
+.engine-history .additions {
+  --group: #10b981;
+}
+.engine-history .improvements {
+  --group: var(--ember);
+}
+.engine-history .fixes {
+  --group: #ef9954;
+}
+.engine-history ul {
+  margin: 8px 0 16px;
+  padding-left: 22px;
+  line-height: 1.5;
+}
+.engine-history li {
+  padding-left: 3px;
+  margin-top: 5px;
+}
+.engine-history footer {
+  padding: 13px 18px;
+  gap: 8px;
+}
+.engine-history footer span {
+  margin-right: auto;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.engine-history footer button {
+  white-space: nowrap;
+}

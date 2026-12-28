@@ -315,16 +315,26 @@ fn install_package(
         model_id.replace('-', "_"),
         version
     ));
-    if destination.exists() {
-        return Ok(());
+    let read_id = |path: &std::path::Path| {
+        let value = serde_json::from_slice(&fs::read(path.join("metadata.json")).ok()?).ok()?;
+        catalog::pair_id(&value)
+    };
+    if !catalog::valid_model(&package_root) || read_id(&package_root).as_ref() != Some(&model_id) {
+        return Err("O pacote não contém um modelo válido para o par selecionado.".into());
     }
-    if package_root == staging {
-        fs::rename(&staging, destination)
-            .map_err(|e| format!("Falha ao instalar o modelo: {e}"))?;
-    } else {
-        fs::rename(&package_root, &destination)
-            .map_err(|e| format!("Falha ao instalar o modelo: {e}"))?;
+    let backup = packages.join(format!(".invalid-{}",uuid::Uuid::new_v4()));
+    let replacing = destination.exists();
+    if replacing {
+        if catalog::valid_model(&destination) && read_id(&destination).as_ref() == Some(&model_id) {
+            return Ok(());
+        }
+        fs::rename(&destination,&backup).map_err(|e|format!("Falha ao reservar modelo anterior: {e}"))?;
     }
+    if let Err(e) = fs::rename(&package_root,&destination) {
+        if replacing { fs::rename(&backup,&destination).map_err(|err|err.to_string())?; }
+        return Err(format!("Falha ao instalar o modelo: {e}"));
+    }
+    if replacing { let _ = fs::remove_dir_all(backup); }
     Ok(())
 }
 
@@ -332,7 +342,7 @@ fn install_package(
 pub(crate) fn list_models(app: AppHandle) -> Result<Vec<TranslationModel>, String> {
     let games = load_games(&app).unwrap_or_default();
     let models_root = models_directory(&app)?.join("argos-translate");
-    let installed = catalog::installed_packages(&models_root);
+    let (installed,failed) = catalog::package_status(&models_root);
     let mut catalog = catalog::load_catalog(&models_root);
     for value in installed.values() {
         catalog.retain(|entry| catalog::pair_id(entry) != catalog::pair_id(value));
@@ -351,6 +361,7 @@ pub(crate) fn list_models(app: AppHandle) -> Result<Vec<TranslationModel>, Strin
                 })
                 .count();
             Some(TranslationModel {
+                failed: failed.contains(&id),
                 installed: installed.contains_key(&id),
                 id,
                 from_name: value

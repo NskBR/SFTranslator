@@ -27,6 +27,50 @@ func centered(choice):
     var rect = image.get_used_rect()
     return rect.has_area() and abs(rect.get_center().x - 300) < 15
 
+func inline_art(observer):
+    var viewport = SubViewport.new()
+    viewport.size = Vector2i(600, 90)
+    viewport.transparent_bg = true
+    viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+    root.add_child(viewport)
+    var line = RichTextLabel.new()
+    line.size = viewport.size
+    line.bbcode_enabled = true
+    viewport.add_child(line)
+    var icon = Image.create(32,32,false,Image.FORMAT_RGBA8)
+    icon.fill(Color.RED)
+    for prefix in [true, false]:
+        line.clear()
+        line.text = ""
+        line.text = "[center]"
+        if prefix: line.add_image(ImageTexture.create_from_image(icon))
+        line.add_text(" Hello" if prefix else "Hello ")
+        if not prefix: line.add_image(ImageTexture.create_from_image(icon))
+        await RenderingServer.frame_post_draw
+        await RenderingServer.frame_post_draw
+        var raw = line.get_parsed_text()
+        observer._process(1)
+        await create_timer(0.15).timeout
+        observer._process(1)
+        for i in range(4): await RenderingServer.frame_post_draw
+        var pixels = viewport.get_texture().get_image()
+        var red = 0
+        var white = 0
+        for y in range(pixels.get_height()):
+            for x in range(pixels.get_width()):
+                var c = pixels.get_pixel(x,y)
+                if c.r > 0.8 and c.a > 0.5:
+                    if c.g < 0.1: red += 1
+                    elif c.g > 0.7: white += 1
+        var state = observer.controls[line.get_instance_id()]
+        if not check(red == 1024 and white > 10 and state.has("art") and state.art.caption.text == "Olá" and line.get_parsed_text() == raw, "inline image and translated caption: " + str([red,white,raw,state])): return false
+        line.clear()
+        line.text = ""
+        observer._process(1)
+        if not check(not line.has_theme_color_override("default_color"), "recycled choice color"): return false
+    viewport.queue_free()
+    return true
+
 func _run():
     var observer = load("res://translator.gd").new()
     var menu = Button.new()
@@ -87,6 +131,7 @@ func _run():
     if not check(rich.text == "[b]Olá[/b] {name} %s", "BBCode and placeholders: "+rich.text): return
     if DisplayServer.get_name() != "headless":
         if not check(await centered(choice), "rendered alignment"): return
+        if not await inline_art(observer): return
     if not check(page.get_parsed_text() == "Olá\nBoa noite", "tutorial page: " + page.get_parsed_text()): return
     page.clear()
     page.add_text("Welcome")
@@ -107,9 +152,14 @@ func _run():
     await create_timer(0.2).timeout
     observer._process(1)
     if not check(label.text == "Olá", "reused control"): return
+    observer.dirty.clear()
+    for i in range(10):
+        label.text = "Hello"
+        observer._process(0.001)
+        if not check(label.text == "Olá", "reset before draw"): return
     var id = label.get_instance_id()
     label.free()
-    if not check(not observer.controls.has(id), "cleanup"): return
+    if not check(not observer.controls.has(id) and not observer.replay.has(id), "cleanup"): return
     # A cached prefix must not replace a string being assembled letter by letter.
     var typing = Label.new()
     root.add_child(typing)
@@ -140,5 +190,11 @@ func _run():
     observer._process(1)
     if not check(typing.text == "Atual." and observer.cache["Old line."] == "Antiga.", "late reply"): return
     if not check(observer.active.is_empty() and observer.available.size() == observer.MAX_REQUESTS, "release slots"): return
+    var option = Button.new()
+    option.text = "❤️ Hello 👩‍💻 ♡ \ue001"
+    observer.cache[option.text] = "Olá"
+    root.add_child(option)
+    observer._process(1)
+    if not check(option.text == "❤️ Olá 👩‍💻 ♡ \ue001", "choice icons and stale cache"): return
     print("Godot translation tests passed")
     quit()

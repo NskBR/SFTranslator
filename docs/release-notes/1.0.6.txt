@@ -1,0 +1,16 @@
+SFTranslator 1.0.6
+
+Adições
+- Centro de traduções — Consulte estatísticas, busque e edite traduções por jogo e idioma na aba Cache.
+- Glossário — Defina traduções obrigatórias ou proteja nomes por jogo ou globalmente para o mesmo fluxo. As regras valem para novas traduções.
+- Backup — Exporte e restaure as traduções e o glossário do jogo em JSON.
+
+Correções
+- Janela — Clique duas vezes na barra de título para maximizar ou restaurar. Os cards de personalização mantêm proporções mais compactas em telas largas.
+- Biblioteca — O indicador verde identifica jogos em execução. O violeta indica jogos instalados.
+- Godot 3 e 4 — Reduz a piscada do texto original quando o jogo redesenha opções já traduzidas.
+- Godot — Escolhas de uma linha com imagens inseridas por código podem manter o ícone ao lado da tradução. Corações e emojis no texto passam a ser tratados separadamente.
+- RPG Maker — Preserva o espaçamento entre a opção, os emojis e os comandos de ícone no MV e MZ.
+- Ren’Py — Corrige a perda de marcações consecutivas e descarta traduções em cache com símbolos ausentes.
+- Unreal — Revalida os ícones do texto ao reutilizar traduções salvas.
+- Tradução local — Protege ícones de fontes personalizadas e marcações de imagem, como os sprites do Unity, durante a tradução.

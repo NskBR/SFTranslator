@@ -56,6 +56,13 @@ fn script_for(exe: &Path) -> Option<&'static [u8]> {
     })
 }
 
+fn active_script(exe:&Path) -> Option<Vec<u8>> {
+    let builtin = script_for(exe)?;
+    let name = if builtin == SCRIPT3 {"godot/translator3.gd"} else {"godot/translator.gd"};
+    Some(crate::engine_modules::module("godot").and_then(|mut files|files.remove(name))
+        .map(String::into_bytes).unwrap_or_else(||builtin.to_vec()))
+}
+
 fn script_path(root: &Path, script: &[u8]) -> PathBuf {
     root.join(format!("sftranslator-{:x}.gd", Sha256::digest(script)))
 }
@@ -129,9 +136,9 @@ pub(crate) fn configure(
         .env("SFT_GODOT_FROM", &game.source_language)
         .env("SFT_GODOT_TO", &game.target_language)
         .env("SFT_GODOT_CACHE", crate::native_game_path(&cache));
-    let script = script_for(&crate::native_game_path(Path::new(&game.executable_path)))
+    let script = active_script(&crate::native_game_path(Path::new(&game.executable_path)))
         .ok_or("Pacote Godot incompatível.")?;
-    install(&game_root(game)?, script)
+    install(&game_root(game)?, &script)
 }
 impl EngineAdapter for Godot {
     fn name(&self) -> &'static str {
@@ -153,10 +160,10 @@ impl EngineAdapter for Godot {
         })
     }
     fn integration_state(&self, g: &Game) -> (bool, String) {
-        let ready = script_for(&crate::native_game_path(Path::new(&g.executable_path)))
+        let ready = active_script(&crate::native_game_path(Path::new(&g.executable_path)))
             .is_some_and(|script| {
                 game_root(g).is_ok_and(|root| {
-                    fs::read(script_path(&root, script)).is_ok_and(|data| data == script)
+                    fs::read(script_path(&root, &script)).is_ok_and(|data| data == script)
                 })
             });
         (
@@ -168,10 +175,11 @@ impl EngineAdapter for Godot {
         crate::library::directory(g)
     }
     fn runtime_ready(&self, r: &Path) -> bool {
-        r.join("unity/lt.exe").is_file()
+        crate::native::folder(r,"argos").join("unity/lt.exe").is_file()
     }
     fn health(&self, r: Option<&Path>, models: bool) -> EngineHealth {
         EngineHealth {
+            native: None,
             engine: self.name().into(),
             source_found: !SCRIPT.is_empty() && !SCRIPT3.is_empty(),
             runtime_found: r.is_some_and(|p| self.runtime_ready(p)),

@@ -29,8 +29,11 @@ import {ReleaseNotes} from "./components/ReleaseNotes";
 import { UpdateModal, UpdateSettingsRow, useUpdater } from "./components/Updater";
 import { LibraryPage } from "./pages/LibraryPage";
 import { GameDetails, Wizard } from "./pages/GameConfig";
+import { engineModelStatus } from "./domain/engineModelStatus";
 import { Models } from "./pages/Models";
-import { Diagnostics, EmptyPage, SessionPage } from "./pages/UtilityPages";
+import { useEngineCatalog } from "./hooks/useEngineCatalog";
+import { EngineManager } from "./pages/EngineManager";
+import { EmptyPage, SessionPage } from "./pages/UtilityPages";
 import { SettingsPage } from "./pages/Settings";
 import { MetricsPage } from "./pages/Metrics";
 import { isTestOnlyGame } from "./engines";
@@ -49,6 +52,8 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
   const [aboutOpen, setAboutOpen] = useState(false);
   const aboutButtonRef = useRef<HTMLButtonElement>(null);
   const [games, setGames] = useState<Game[]>(screenshotMode ? screenshotGames : []);
+  const [catalogFocus,setCatalogFocus]=useState<string[]>();
+  useEffect(()=>{if(page!=="Modelos")setCatalogFocus(undefined)},[page]);
   const [health, setHealth] = useState<EngineHealth[]>([]);
   const [models, setModels] = useState<TranslationModel[]>(screenshotMode ? screenshotModels : []);
   const [settings, setSettings] = useState<AppSettings>(() => {
@@ -87,6 +92,9 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
   }
   const { sidebarRef, width: sidebarWidth, resizing: isResizingSidebar, compact: isSidebarCompact, startResize: startSidebarResize, toggleWidth: toggleSidebarWidth } = useSidebarWidth(visual.layout);
   const inTauri = "__TAURI_INTERNALS__" in window;
+  const engineCatalog=useEngineCatalog(inTauri&&!screenshotMode);
+  const [engineFocus,setEngineFocus]=useState<{engine:string}>();
+  useEffect(()=>{if(page!=="Motores")setEngineFocus(undefined)},[page]);
   const { newIds, markImported, markSeen } = useNewGames();
   const [scanRequest, requestScan] = useState(0);
   const discovery = useAutoScan(inTauri && !screenshotMode && settings.autoScanEnabled
@@ -169,6 +177,9 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
     if (!inTauri) return;
     const cleanups = Promise.all([
       listen<{taskId:string;progress:number}>("model-download-progress", event => setDownloads(tasks => tasks.map(task => task.status==="baixando" && task.id === event.payload.taskId ? {...task, progress:event.payload.progress, detail:event.payload.progress < 100 ? `Baixando pacote… ${event.payload.progress}%` : "Finalizando instalação…"} : task))),
+      listen<{taskId:string;progress:number;name:string}>("native-progress", ({payload:p}) =>
+        setDownloads(tasks=>tasks.map(t=>t.id===p.taskId&&t.status==="baixando"
+          ? {...t,progress:p.progress,detail:p.progress===99?"Verificando e instalando…":p.name+" · "+p.progress+"%"}:t))),
       listen<SessionLine&{gameId:string}>("session-log",({payload})=>append(payload.gameId,payload)),
       listen<{code:number;gameId:string}>("session-ended",({payload})=>{
         append(payload.gameId,{kind:"system",text:"Processo encerrado com código "+payload.code+"."},true);
@@ -261,12 +272,51 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
     return request;
   }
 
+  const nativeTask = downloads.find(t=>t.status==="baixando" && t.modelId.startsWith("native/"));
+  async function installNative(engine:string, forGame=false,repair=false) {
+    if (nativeTask) {
+      setToast("Aguarde o download dos componentes em andamento.");
+      return false;
+    }
+    const info = (await invoke<EngineHealth[]>("engine_health")).find(h=>h.engine===engine);
+    if (!info) throw new Error("Motor indisponível.");
+    if (!repair && !info.native) return true;
+    if (!repair && info.native && (info.native.size || forGame)) {
+    const {names,size}=info.native;
+    const amount=(size/1048576).toLocaleString("pt-BR",{maximumFractionDigits:1});
+    if (!await showNotice({
+      kind:"install",title:(size?"Instalar componentes de ":"Ativar ")+engine+"?",
+      message:size?names.join(" + ")+" · "+amount+" MiB":"Os componentes já estão disponíveis neste computador.",
+      detail:"O download será compartilhado entre jogos compatíveis. Depois, os componentes funcionarão offline.",
+      action:!size?"Ativar e iniciar":forGame?"Baixar e iniciar":"Baixar componentes"
+    })) return false;
+    }
+    const id=crypto.randomUUID(), modelId="native/"+engine;
+    setDownloads(tasks=>[{id,modelId,repair,name:(repair?"Reparo · ":"Componentes · ")+engine,status:"baixando",detail:"Conectando ao Filebase…",progress:0},...tasks.filter(t=>t.modelId!==modelId||t.status==="baixando")]);
+    setToast("Acompanhe o progresso em Downloads.");
+    try {
+      const ok=await invoke<boolean>("install_native",{engine,taskId:id,repair});
+      setDownloads(tasks=>tasks.map(t=>t.id===id?{...t,cancelling:false,status:ok?"concluído":"cancelado",
+        progress:ok?100:t.progress,detail:ok?"Componentes instalados.":"Download cancelado."}:t));
+      setToast(ok?"Componentes de "+engine+" instalados.":"Download cancelado.");
+      return ok;
+    } catch(e) {
+      setDownloads(tasks=>tasks.map(t=>t.id===id?{...t,status:"erro",cancelling:false,detail:String(e)}:t));
+      setToast(String(e));
+      return false;
+    } finally {
+      await invoke<EngineHealth[]>("engine_health").then(setHealth).catch(e=>setToast(String(e)));
+    }
+  }
+  const requestNative = (engine:string) => {void installNative(engine).catch(e=>setToast(String(e)))};
   async function cancelDownload(task: DownloadTask) {
     const mark = (cancelling: boolean) => setDownloads(tasks => tasks.map(item =>
       item.id === task.id && item.status === "baixando" ? {...item, cancelling} : item));
     mark(true);
     try {
-      const accepted = await invoke<boolean>("cancel_model_download", {modelId:task.modelId, taskId:task.id});
+      const accepted = task.modelId.startsWith("native/")
+        ? await invoke<boolean>("cancel_native",{taskId:task.id})
+        : await invoke<boolean>("cancel_model_download", {modelId:task.modelId, taskId:task.id});
       if (!accepted) mark(false);
     } catch (error) {
       mark(false);
@@ -275,6 +325,11 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
   }
 
   function retryDownload(task: DownloadTask) {
+    if (task.modelId.startsWith("native/")) {
+      if(task.repair)void installNative(task.modelId.slice(7),false,true).catch(e=>setToast(String(e)));
+      else requestNative(task.modelId.slice(7));
+      return;
+    }
     const model = models.find(item => item.id === task.modelId);
     if (!model || model.installed) {
       setToast(model ? "Este modelo já está instalado." : "Modelo indisponível no catálogo.");
@@ -332,6 +387,7 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
           action: install ? "Instalar e iniciar" : "Iniciar",
         })) return;
       }
+      if(inTauri && !isTestOnlyGame(game) && !await installNative(game.engine,true))return;
       setTabs(prev=>({...prev,[game.id]:{game,running:true,lines:[]}}));showConsole(game);
       try{await invoke("launch_game",{gameId:game.id,unrealConfirmed})}
       catch(e){append(game.id,{kind:"error",text:String(e)},true);return}
@@ -465,6 +521,10 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
     setPage("Biblioteca");
   };
 
+  const engineStatuses=engineModelStatus(health,games,models,downloads).map(item=>{
+    const entry=engineCatalog.modules.find(m=>m.engine===item.engine);
+    return {...item,updateVersion:entry?.update&&!entry.required?entry.available:undefined};
+  });
   const installedModelCount = models.filter(model => model.installed).length;
   const contextText = page === "Biblioteca"
     ? `${games.length} ${games.length === 1 ? "jogo cadastrado" : "jogos cadastrados"} · ${installedModelCount} ${installedModelCount === 1 ? "modelo universal instalado" : "modelos universais instalados"}`
@@ -481,18 +541,18 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
   return <div className="shell"><span className="theme-divider" aria-hidden="true"/><VisualOutline value={visual}/>
     {screenshotMode && <div className="screenshot-demo-label" aria-label="Dados demonstrativos">DEMONSTRAÇÃO · DADOS FICTÍCIOS</div>}
     {reporting&&<Feedback close={()=>report(false)} notify={setToast}/>}
-    <AppTitlebar downloads={<DownloadsMenu tasks={downloads} onCancel={cancelDownload} onRetry={retryDownload} onClearHistory={()=>setDownloads(tasks=>tasks.filter(task=>task.status==="baixando"))} onModels={()=>setPage("Modelos")}/>} notifications={<LibraryAlerts discovery={discovery && {
+    <AppTitlebar onEngineUpdate={engine=>{setEngineFocus({engine});setPage("Motores")}} onModels={ids=>{setCatalogFocus([...ids]);setPage("Modelos")}} downloads={<DownloadsMenu tasks={downloads} onCancel={cancelDownload} onRetry={retryDownload} onClearHistory={()=>setDownloads(tasks=>tasks.filter(task=>task.status==="baixando"))} onModels={()=>setPage("Modelos")}/>} notifications={<LibraryAlerts discovery={discovery && {
       count: discovery.preview?.games.length ?? 0, folder: discovery.folder, error: discovery.error,
       review: () => discovery.error ? requestScan(n=>n+1) : setScanFolder({folder:discovery.folder, initial:discovery.preview})
-    }} items={alerts} locate={locate} install={launchGame} recheck={async()=>{requestScan(n=>n+1);await recheck()}}/>} onReport={()=>report(true)} visual={visual} page={page} onNavigate={setPage} compact={isSidebarCompact} onAbout={()=>setAboutOpen(true)} health={health} version={updater.version} updateVersion={updater.info?.available ? updater.info.latest_version : undefined} onUpdate={() => updater.setOpen(true)} onMinimize={() => { void appWindow?.minimize(); }} onMaximize={() => { void appWindow?.toggleMaximize(); }} onClose={() => { void appWindow?.close(); }} onDrag={() => { void appWindow?.startDragging(); }}/>
+    }} items={alerts} locate={locate} install={launchGame} recheck={async()=>{requestScan(n=>n+1);await recheck()}}/>} onReport={()=>report(true)} visual={visual} page={page} onNavigate={setPage} compact={isSidebarCompact} onAbout={()=>setAboutOpen(true)} health={engineStatuses} version={updater.version} updateVersion={updater.info?.available ? updater.info.latest_version : undefined} onUpdate={() => updater.setOpen(true)} onMinimize={() => { void appWindow?.minimize(); }} onMaximize={() => { void appWindow?.toggleMaximize(); }} onClose={() => { void appWindow?.close(); }} onDrag={() => { void appWindow?.startDragging(); }}/>
     <div className={`workspace ${isResizingSidebar ? "workspace-resizing" : ""}`}>
       <AppSidebar visual={visual} sidebarRef={sidebarRef} width={sidebarWidth} compact={isSidebarCompact} page={page} setPage={setPage} gamesCount={games.length} installedModelCount={installedModelCount} sessionRunning={sessionRunning} sessionGame={sessionGame} aboutOpen={aboutOpen} aboutButtonRef={aboutButtonRef} onAbout={() => setAboutOpen(true)} onResize={startSidebarResize} onToggleWidth={toggleSidebarWidth}/>
       <main>
         {page === "Biblioteca" && (selectedGame
           ? <GameDetails game={selectedGame} models={models} experimentalEnabled={settings.enableExperimentalChainedFlow} onBack={() => setSelectedGame(undefined)} onRemove={() => removeGame(selectedGame)} onSave={configureGame} onOpenCache={() => openGameCache(selectedGame)} onClearCache={() => clearGameCache(selectedGame)}/>
-          : <LibraryPage newIds={newIds} onSeen={markSeen} allGames={games} notify={setToast} missingIds={missingIds} onLocate={locate} games={filtered} hasGames={games.length > 0} engineNames={health.filter(item=>item.sourceFound&&item.runtimeFound).map(item=>item.engine)} engineAvailability={Object.fromEntries(health.map(item=>[item.engine,item.sourceFound&&item.runtimeFound]))} filter={filter} setFilter={setFilter} sort={librarySort} setSort={changeLibrarySort} view={libraryView} onViewChange={changeLibraryView} query={query} setQuery={setQuery} onScanFolder={chooseGamesFolder} onRescan={settings.autoScanFolder ? () => setScanFolder({folder:settings.autoScanFolder!,onlyNew:true}) : undefined} onAddGame={() => beginAddGame()} onSelect={setSelectedGame} onLaunch={launchGame} onStop={stopGame} onDelete={removeGame} onRemoveMany={removeMany} activeGameIds={active} onConsole={showConsole}/>)}
+          : <LibraryPage newIds={newIds} onSeen={markSeen} allGames={games} notify={setToast} missingIds={missingIds} onLocate={locate} games={filtered} hasGames={games.length > 0} engineNames={health.filter(item=>!!item.native||(item.sourceFound&&item.runtimeFound)).map(item=>item.engine)} engineAvailability={Object.fromEntries(health.map(item=>[item.engine,!!item.native||(item.sourceFound&&item.runtimeFound)]))} filter={filter} setFilter={setFilter} sort={librarySort} setSort={changeLibrarySort} view={libraryView} onViewChange={changeLibraryView} query={query} setQuery={setQuery} onScanFolder={chooseGamesFolder} onRescan={settings.autoScanFolder ? () => setScanFolder({folder:settings.autoScanFolder!,onlyNew:true}) : undefined} onAddGame={() => beginAddGame()} onSelect={setSelectedGame} onLaunch={launchGame} onStop={stopGame} onDelete={removeGame} onRemoveMany={removeMany} activeGameIds={active} onConsole={showConsole}/>)}
         {page === "Adicionar jogo" && <Wizard existingGame={selectedGame} models={models} experimentalEnabled={settings.enableExperimentalChainedFlow} onSave={configureGame}/>}
-        {page === "Modelos" && <Models downloading={downloads.filter(t=>t.status==="baixando").map(t=>t.modelId)} models={models} games={games} onOpenGame={openGameDetails} onDelete={deleteModel} onDownload={downloadModel}/>}
+        {page === "Modelos" && <Models focusIds={catalogFocus} downloading={downloads.filter(t=>t.status==="baixando").map(t=>t.modelId)} models={models} games={games} onOpenGame={openGameDetails} onDelete={deleteModel} onDownload={downloadModel}/>}
         {page==="Cache"&&<Cache games={games} checks={checks} active={active} open={openGameCache} clear={clearGameCache} locate={locate} launch={launchGame}/>}
         {page==="Console"&&<SessionTabs tabs={Object.values(tabs)} selected={sessionGame?.id} select={showConsole} games={games.filter(g=>!missingIds.has(g.id))} launch={launchGame} close={id=>{
           if(tabs[id]?.running)return;
@@ -517,7 +577,7 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
           <p className="system"><i>›</i>Cada jogo terá sua própria aba com mensagens, traduções e erros.</p>
             <div className="recent-sessions">{games.filter(g=>g.lastLaunch&&g.modelInstalled&&!missingIds.has(g.id)).sort((a,b)=>Date.parse(b.lastLaunch!)-Date.parse(a.lastLaunch!)).slice(0,4).map(g=><button key={g.id} onClick={()=>launchGame(g)} data-tip={"Iniciar "+g.name}>{g.iconData?<img src={g.iconData} alt=""/>:<Play size={16}/>}<span>{g.name}<small>Iniciar · {g.engine}</small></span></button>)}</div></div>
         </section></div>}
-        {page === "Diagnósticos" && <Diagnostics health={health}/>}
+        {page === "Motores" && <EngineManager catalog={engineCatalog} focus={engineFocus} onRepair={e=>installNative(e,false,true)} onChanged={()=>invoke<EngineHealth[]>("engine_health").then(setHealth)} onInstall={requestNative} activeDownload={nativeTask} health={engineStatuses} games={games} running={sessionRunning}/>}
         {page === "Configurações" && <SettingsPage libraryTools={
           <section className="settings-panel preference-row">
             <div><h2>Limpar biblioteca</h2><p>Remova cadastros sem apagar arquivos, saves ou traduções.</p></div>

@@ -1,0 +1,213 @@
+.shell .engine-manager {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.engine-manager .page-heading {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex: none;
+  margin-bottom: 8px;
+}
+.engine-manager .page-heading > div {
+  flex: 1;
+}
+.engine-manager .page-heading h1 {
+  margin: 0;
+  font-size: 21px;
+}
+.engine-manager .page-heading p {
+  margin: 4px 0 0;
+  color: var(--text-2);
+}
+.engine-message,
+.module-version,
+.module-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.engine-message {
+  flex: none;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+.engine-message svg,
+.module-version strong {
+  color: var(--ember);
+}
+.engine-manager [role="alert"] {
+  color: var(--status-warning);
+}
+.shell .engine-manager .diagnostic-grid {
+  min-height: 0;
+  overflow-y: auto;
+  align-content: start;
+  padding-right: 4px;
+}
+.module-controls {
+  margin-top: auto;
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+}
+.module-version span:last-child {
+  margin-left: auto;
+}
+.module-actions {
+  min-height: 32px;
+}
+.shell .module-actions button {
+  font-size: 12px;
+  min-height: 30px;
+  height: auto;
+  padding: 6px 10px;
+}
+.module-actions button:last-child:not(:first-child) {
+  margin-left: auto;
+}
+.module-controls small {
+  font-size: 12px;
+}
+
+.native-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  font-size: 12px;
+}
+.shell .native-controls button {
+  min-height: 30px;
+  height: auto;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.engine-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.shell .engine-heading .launcher-trigger {
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  margin-block: -4px;
+}
+.shell .engine-heading .launcher-trigger:is(:hover, [aria-expanded="true"]) {
+  color: var(--ember);
+  background: color-mix(in srgb, var(--ember) 12%, transparent);
+}
+.launcher-pop button.engine-uninstall {
+  color: var(--status-error, #ef5350);
+}
+.launcher-pop:has(.engine-uninstall) {
+  min-width: 215px;
+}
+
+.engine-manager .page-heading > div {
+  min-width: 0;
+}
+.engine-manager .engine-message {
+  background: transparent;
+  margin: 3px 0 0;
+  padding: 0;
+  gap: 5px;
+}
+.engine-message svg {
+  width: 14px;
+}
+.shell .engine-manager .diagnostic-grid {
+  grid-auto-rows: minmax(125px, auto);
+  padding-right: 0;
+}
+.shell .engine-manager .diagnostic-grid .engine-card {
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 14px;
+  align-items: center;
+}
+.engine-manager .engine-info {
+  justify-content: center;
+  gap: 7px;
+}
+.engine-manager .engine-heading {
+  justify-content: flex-start;
+  gap: 3px;
+}
+.engine-heading h3 {
+  margin-right: 2px !important;
+}
+.engine-heading .launcher-trigger span {
+  display: flex;
+}
+.engine-heading > :nth-child(3) {
+  margin-left: auto;
+}
+.engine-manager .engine-info dl {
+  margin: 0;
+  gap: 4px;
+  padding-top: 6px;
+}
+.engine-manager .module-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  min-height: 19px;
+}
+.engine-manager .module-version {
+  flex: 1;
+  white-space: nowrap;
+  flex-wrap: nowrap;
+}
+.engine-manager .module-actions {
+  min-height: 0;
+  gap: 4px;
+}
+.shell .engine-manager .module-actions button,
+.shell .engine-manager .native-controls button {
+  min-height: 24px;
+  padding: 3px 7px;
+  gap: 4px;
+  font-size: 11px;
+}
+.engine-manager .native-controls {
+  margin-block: -2px;
+}
+.engine-pop-info {
+  width: min(290px, 65vw);
+  padding: 8px 10px;
+  line-height: 1.5;
+  font-size: 13px;
+}
+.launcher-pop:has(.engine-pop-info) {
+  width: auto;
+}
+.engine-pop-info p {
+  margin: 5px 0 0;
+  color: var(--text-2);
+}
+.engine-manager .engine-info dd[data-ready="pending"] {
+  color: var(--text-2);
+}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ChevronRight,
   Download,
@@ -25,6 +25,7 @@ const normalize = (text: string) =>
     .toLowerCase();
 
 export function Models({
+  focusIds,
   models,
   games,
   onOpenGame,
@@ -32,6 +33,7 @@ export function Models({
   onDownload,
   downloading = [],
 }: {
+  focusIds?: string[];
   models: TranslationModel[];
   games: Game[];
   onOpenGame: (game: Game) => void;
@@ -39,9 +41,19 @@ export function Models({
   downloading?: string[];
   onDownload: (model: TranslationModel) => Promise<boolean>;
 }) {
-  const [catalog, setCatalog] = useState(false);
+  const [catalog, setCatalog] = useState(!!focusIds);
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState("");
+  const list = useRef<HTMLElement>(null);
+  const [priority, setPriority] = useState<string[]>(focusIds ?? []);
+  useEffect(() => {
+    if (!focusIds) return;
+    setCatalog(true);
+    setQuery("");
+    setExpanded("");
+    setPriority(focusIds);
+    if (list.current) list.current.scrollTop = 0;
+  }, [focusIds]);
   const installed = models.filter((m) => m.installed);
   const available = models.filter((m) => !m.installed);
   const terms = normalize(query.trim()).split(/\s+/);
@@ -58,6 +70,8 @@ export function Models({
     })
     .sort(
       (a, b) =>
+        Number(priority.includes(b.model.id)) -
+          Number(priority.includes(a.model.id)) ||
         b.users.length - a.users.length ||
         a.model.fromName.localeCompare(b.model.fromName) ||
         a.model.toName.localeCompare(b.model.toName),
@@ -72,6 +86,7 @@ export function Models({
               key={name}
               aria-pressed={catalog === Boolean(i)}
               onClick={() => {
+                setPriority([]);
                 setCatalog(Boolean(i));
                 setExpanded("");
                 setQuery("");
@@ -94,13 +109,18 @@ export function Models({
         </label>
       </header>
       <section
+        ref={list}
         className="model-rows"
         aria-label={catalog ? "Modelos disponíveis" : "Modelos instalados"}
       >
         {rows.map(({ model: m, users }) => {
           const pair = m.fromName + " → " + m.toName;
           return (
-            <article key={m.id} className="model-card">
+            <article
+              key={m.id}
+              className="model-card"
+              data-required={catalog && priority.includes(m.id)}
+            >
               <div className="pair-row">
                 <strong>
                   <LanguageFlag code={m.fromCode} name={m.fromName} />
@@ -114,7 +134,9 @@ export function Models({
                 <small>v{m.version}</small>
                 {catalog ? (
                   <button
-                    className="secondary"
+                    className={
+                      priority.includes(m.id) ? "primary" : "secondary"
+                    }
                     disabled={downloading.includes(m.id)}
                     aria-label={
                       (downloading.includes(m.id) ? "Baixando " : "Baixar ") +

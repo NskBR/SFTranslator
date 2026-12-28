@@ -1,0 +1,193 @@
+// Local publisher. The encrypted Ed25519 secret never goes into git.
+import {
+  createHash,
+  createPrivateKey,
+  createPublicKey,
+  generateKeyPairSync,
+  sign,
+  verify,
+} from "node:crypto";
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import assert from "node:assert/strict";
+const root = fileURLToPath(new URL("../engines/", import.meta.url));
+const pub = join(root, "catalog.pub"),
+  manifest = join(root, "manifest.json");
+const mode = process.argv[2];
+const layout = {
+  godot: ["godot/translator.gd", "godot/translator3.gd"],
+  rpgmaker: ["rpgmaker/js/SFTranslator.js"],
+  unreal: ["unreal/observer.lua"],
+  renpy: [
+    "uat-renpy/game/uat_hook.rpy",
+    "uat-renpy/uat/uat_hook.py",
+    "uat-renpy/uat/uat_hook_legacy.py",
+    "uat-renpy/uat/uat_log.py",
+    "uat-renpy/uat/uat_lt.py",
+  ],
+  unity: ["uat-unity/loaders.json"],
+};
+function dpapi(operation, input) {
+  const cmd =
+    "Add-Type -AssemblyName System.Security; $data=[Convert]::FromBase64String([Console]::In.ReadToEnd()); [Convert]::ToBase64String([Security.Cryptography.ProtectedData]::" +
+    operation +
+    "($data,$null,[Security.Cryptography.DataProtectionScope]::CurrentUser))";
+  return Buffer.from(
+    execFileSync(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", cmd],
+      { input: input.toString("base64"), windowsHide: true },
+    )
+      .toString()
+      .trim(),
+    "base64",
+  );
+}
+let secret;
+if (mode === "init" || mode === "sign") {
+  const dir = join(process.env.LOCALAPPDATA, "SFTranslator", "publisher");
+  const path = join(dir, "engines.ed25519.dpapi");
+  if (mode === "init") {
+    assert(
+      !existsSync(pub) && !existsSync(path),
+      "Já existe uma chave. Rotação automática bloqueada.",
+    );
+    mkdirSync(dir, { recursive: true });
+    const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+    writeFileSync(
+      path,
+      dpapi("Protect", privateKey.export({ type: "pkcs8", format: "der" })),
+      { flag: "wx" },
+    );
+    writeFileSync(
+      pub,
+      publicKey
+        .export({ type: "spki", format: "der" })
+        .subarray(-32)
+        .toString("base64") + "\n",
+      { flag: "wx" },
+    );
+    console.log("Chave de publicação protegida pelo Windows em", path);
+    process.exit(0);
+  }
+  secret = createPrivateKey({
+    key: dpapi("Unprotect", readFileSync(path)),
+    format: "der",
+    type: "pkcs8",
+  });
+}
+assert(
+  ["check", "sign", "notes"].includes(mode),
+  "Use init, sign, notes ou check.",
+);
+const key = createPublicKey({
+  format: "der",
+  type: "spki",
+  key: Buffer.concat([
+    Buffer.from("302a300506032b6570032100", "hex"),
+    Buffer.from(readFileSync(pub, "utf8").trim(), "base64"),
+  ]),
+});
+const previous = existsSync(manifest)
+  ? JSON.parse(readFileSync(manifest, "utf8"))
+  : { modules: [] };
+function message(m) {
+  return Buffer.from(
+    [
+      "SFTranslator/1",
+      m.id,
+      m.version,
+      m.minApp,
+      ...m.files.map((f) => f.path + " " + f.size + " " + f.sha256),
+    ].join("\n"),
+  );
+}
+const modules = Object.entries(layout).map(([id, paths]) => {
+  const cfg = JSON.parse(
+    readFileSync(join(root, paths[0].split("/")[0], "engine.json"), "utf8"),
+  );
+  for (const n of [cfg.version, cfg.minApp])
+    assert(
+      /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(n),
+      "Versão inválida",
+    );
+  const files = paths.map((path) => {
+    const bytes = Buffer.from(
+      readFileSync(join(root, path), "utf8").replace(/\r\n/g, "\n"),
+    );
+    assert(bytes.length > 0 && bytes.length <= 2 * 1024 * 1024);
+    return {
+      path,
+      size: bytes.length,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+    };
+  });
+  const m = { id, version: cfg.version, minApp: cfg.minApp, files };
+  const old = previous.modules.find((x) => x.id === id);
+  if (old && !message(old).equals(message(m))) {
+    assert(
+      m.version.localeCompare(old.version, "en", { numeric: true }) > 0,
+      "Aumente a versão de " + id + " em engine.json antes de assinar.",
+    );
+  }
+  m.signature = secret
+    ? sign(null, message(m), secret).toString("base64")
+    : old?.signature;
+  assert(
+    m.signature &&
+      verify(null, message(m), key, Buffer.from(m.signature, "base64")),
+    "Assinatura inválida para " + id,
+  );
+  return m;
+});
+const changelogs = {};
+for (const { id, version } of modules) {
+  const path = join(root, layout[id][0].split("/")[0], "changelog.json");
+  const notes = JSON.parse(readFileSync(path, "utf8"));
+  assert(
+    Array.isArray(notes) && notes[0]?.version === version,
+    "Faltam notas para " + id + " " + version,
+  );
+  for (const [i, entry] of notes.entries()) {
+    assert(
+      typeof entry.version === "string" &&
+        /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(entry.version),
+      path,
+    );
+    if (i)
+      assert(
+        notes[i - 1].version.localeCompare(entry.version, "en", {
+          numeric: true,
+        }) > 0,
+        "Ordene as versões da mais nova para a mais antiga em " + path,
+      );
+    assert(Object.keys(entry).length > 1, path);
+    for (const [kind, items] of Object.entries(entry)) {
+      if (kind === "version") continue;
+      assert(
+        ["additions", "improvements", "fixes"].includes(kind) &&
+          Array.isArray(items) &&
+          items.length &&
+          items.every(
+            (t) => typeof t === "string" && t.trim() && t.length <= 500,
+          ),
+        path,
+      );
+    }
+  }
+  changelogs[id] = notes;
+}
+const catalog = { schema: 1, modules, changelogs };
+assert(
+  Buffer.byteLength(JSON.stringify(catalog, null, 2)) + 1 <= 65536,
+  "Catálogo excede 64 KiB",
+);
+if (secret || mode === "notes")
+  writeFileSync(manifest, JSON.stringify(catalog, null, 2) + "\n");
+else assert.deepEqual(previous, catalog);
+console.log(
+  "Catálogo assinado e conferido:",
+  modules.map((m) => m.id + " " + m.version).join(", "),
+);

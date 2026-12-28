@@ -72,7 +72,7 @@ async function createSignedHeaders(request, originUrl, env) {
   return headers;
 }
 
-const publicPath = /^\/sftranslator\/desktop\/(?:latest\.json|releases\/\d+\.\d+\.\d+\/(?:SFTranslator-Windows-x64-setup\.exe|patch-notes\.txt))$/;
+const publicPath = /^\/sftranslator\/desktop\/(?:latest\.json|native\/[a-f0-9]{64}\.zip|releases\/\d+\.\d+\.\d+\/(?:SFTranslator-Windows-x64-setup\.exe|patch-notes\.txt))$/;
 
 export default {
   async fetch(request, env) {

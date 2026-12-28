@@ -83,7 +83,9 @@ fn install(selected: &Path, runtimes: &Path, log_path: &Path, bridge_path: &Path
     if !marker.is_file() && (bin.join("dwmapi.dll").exists() || bin.join("ue4ss").exists()) {
         return Err("Já existe dwmapi.dll ou ue4ss no jogo. O SFTranslator não vai sobrescrever outra instalação.".into());
     }
-    let template = fs::read_to_string(source.join("ue4ss/Mods/SFTranslatorObserver/Scripts/main.lua"))
+    let template = crate::engine_modules::module("unreal")
+        .and_then(|mut files|files.remove("unreal/observer.lua"))
+        .map(Ok).unwrap_or_else(||fs::read_to_string(source.join("ue4ss/Mods/SFTranslatorObserver/Scripts/main.lua")))
         .map_err(|error| error.to_string())?;
     if template.matches("OBSERVER_LOG_PATH").count() != 1
         || template.matches("OBSERVER_BRIDGE_PATH").count() != 1

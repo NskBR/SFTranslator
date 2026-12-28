@@ -172,13 +172,20 @@
 
     // Keep RPG Maker escapes and plugin tags such as <WordWrap> and <br> out of Argos.
     // Translating <WordWrap> into <Wrap> makes YEP_MessageCore print it as dialogue.
-    const controlCode = /(\\(?:[A-Za-z]+\[[^\]]*\]|[{}.$|!><^\\])|\x1b(?:[A-Za-z]+\[[^\]]*\]|[{}.$|!><^\\])|\f|<\/?[A-Za-z][A-Za-z0-9]*(?:[\s_-]+[A-Za-z0-9]+)*(?::[^<>]*)?>)/g;
+    const controlCode = /([#*0-9]\ufe0f?\u20e3|(?:[\u2300-\u23ff\u2600-\u27bf\ue000-\uf8ff]|[\ud83c-\ud83e][\udc00-\udfff])[\ufe0e\ufe0f\u200d]*|\\(?:[A-Za-z]+\[[^\]]*\]|[{}.$|!><^\\])|\x1b(?:[A-Za-z]+\[[^\]]*\]|[{}.$|!><^\\])|\f|<\/?[A-Za-z][A-Za-z0-9]*(?:[\s_-]+[A-Za-z0-9]+)*(?::[^<>]*)?>)/g;
+    async function translateFragment(part) {
+        const core = part.trim();
+        if (!core) return part;
+        const result = await translatePlain(core);
+        return part.replace(core, () => result);
+    }
+
     async function translateText(text) {
         if (!text || source === target) return text;
         const parts = text.split(controlCode);
         if (parts.length === 1) return translatePlain(text);
         const translated = await Promise.all(parts.map((part, index) =>
-            index % 2 === 1 ? part : translatePlain(part)));
+            index % 2 === 1 ? part : translateFragment(part)));
         return translated.join("");
     }
 

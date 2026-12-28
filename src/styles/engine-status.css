@@ -1,0 +1,145 @@
+.titlebar .engine-status-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 9px;
+  border: 0;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+.engine-status-trigger svg:first-child {
+  color: var(--ember);
+}
+.engine-status-trigger svg:last-child {
+  color: var(--text-2);
+}
+.titlebar .engine-status-trigger:is(:hover, [aria-expanded="true"]) {
+  background: var(--ember-soft);
+  color: var(--ember);
+}
+.engine-status-trigger[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.launcher-pop:has(.engine-status-list) {
+  width: max-content;
+  min-width: 336px;
+  padding: 6px;
+  gap: 5px;
+}
+.engine-status-list {
+  padding: 0 7px 5px;
+  border-bottom: 1px solid var(--line);
+}
+.engine-status-list header {
+  padding: 8px 0 9px;
+  font-size: 14px;
+  font-weight: 750;
+}
+.engine-status-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 37px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.engine-status-row img {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+.engine-status-row .engine-symbol {
+  width: 18px;
+  height: 18px;
+  margin: 2px;
+}
+.engine-status-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+  padding-left: 14px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+button.engine-status-row {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  text-align: left;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+button.engine-status-row:is(:hover, :focus-visible) {
+  background: var(--ember-soft);
+  color: var(--ember);
+}
+.engine-status-label .dot.warn {
+  background: #f5b923;
+}
+.engine-status-label .dot.ok {
+  background: #10b981;
+}
+.model-rows .model-card[data-required="true"] {
+  box-shadow: inset 3px 0 var(--ember);
+}
+.engine-status-label .dot.missing {
+  background: #f05252;
+}
+.launcher-pop > .engine-status-manage {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--ember);
+  font-weight: 700;
+}
+
+.engine-status-row .engine-symbol {
+  filter: brightness(0) invert(1);
+}
+html[data-tone="light"] .engine-status-row .engine-symbol {
+  filter: brightness(0);
+}
+
+.engine-update-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1;
+  background: #2563eb;
+  color: white;
+}
+.engine-status-label .dot.update {
+  background: #4598ff;
+}
+.engine-status-label:has(.dot.update) {
+  color: #70b4ff;
+}
+html[data-tone="light"] .engine-status-label:has(.dot.update) {
+  color: #185dc9;
+}
+.engine-manager .engine-card[data-highlighted="true"] {
+  outline: 2px solid #4598ff;
+  outline-offset: -2px;
+}
+.engine-manager .module-actions button.module-update {
+  background: #2563db;
+  color: white;
+  border-color: transparent;
+}
+.engine-manager .module-actions button.module-update:hover:enabled {
+  background: #1d53c1;
+}
+.engine-manager .engine-info dd[data-ready="failed"] {
+  color: #f05252;
+}

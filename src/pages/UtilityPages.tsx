@@ -2,21 +2,14 @@ import { showNotice } from "../components/ui/AppNotice";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, Download, Play, Square, Wrench, X } from "../components/icons";
-import type { EngineHealth, Game, SessionLine } from "../types";
-import { EngineCard, UpcomingEngineCard } from "../components/EngineCard";
+import type { Game, SessionLine } from "../types";
 import { PageHeading } from "../components/Common";
 import { isTestOnlyGame } from "../engines";
 
-function ReportFolder() {
+export function ReportFolder() {
   return <button className="secondary" onClick={()=>void invoke("open_storage_folder",{kind:"reports"}).catch(()=>showNotice({kind:"warning",title:"Pasta de relatórios indisponível",message:"Não foi possível abrir a pasta de relatórios. Verifique se a pasta existe e se você tem permissão para acessá-la."}))}>Relatórios de falha</button>;
 }
 
-export function Diagnostics({ health }: { health: EngineHealth[] }) {
-  return <div className="page diagnostics-page"><PageHeading title="Diagnósticos" text="Verifique os motores e os componentes instalados." action={<ReportFolder/>}/><section className="diagnostic-grid">
-    {health.map(h=><EngineCard key={h.engine} health={h}/>)}
-    <UpcomingEngineCard/>
-  </section></div>;
-}
 const unityFixes:Record<string,string>={
   scene:"Desativa a varredura de texturas do XUnity na troca de cena e mantém a tradução de texto.",
   reduced:"Reduz as interceptações do XUnity. Alguns textos podem ficar sem tradução.",

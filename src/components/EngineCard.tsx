@@ -1,5 +1,12 @@
 import godot from "../assets/engines/godot.svg";
-import { CheckCircle2, CircleAlert, CircleHelp, Gamepad2 } from "lucide-react";
+import {
+  CheckCircle2,
+  CircleAlert,
+  Info,
+  Gamepad2,
+  Download,
+} from "lucide-react";
+import { LibraryPopover } from "./LibraryTools";
 import type { EngineHealth } from "../types";
 import rpgMaker from "../assets/engines/rpgmaker.png";
 import unreal from "../assets/engines/unreal.svg";
@@ -19,7 +26,8 @@ const engines: Record<
   },
   Godot: {
     image: godot,
-    description: "Traduz diálogos, escolhas e menus em jogos offline compatíveis com Godot 3.5, 3.6 e 4.",
+    description:
+      "Traduz diálogos, escolhas e menus em jogos offline compatíveis com Godot 3.5, 3.6 e 4.",
     component: "GDScript e Argos",
   },
   Unreal: {
@@ -44,20 +52,61 @@ const engines: Record<
   },
 };
 
-function Check({ label, ok }: { label: string; ok: boolean }) {
-  const Icon = ok ? CheckCircle2 : CircleAlert;
+export function EngineLogo({ engine }: { engine: string }) {
+  const info = engines[engine];
+  return info ? (
+    <img
+      src={info.image}
+      alt=""
+      className={info.mono ? "engine-symbol" : undefined}
+    />
+  ) : (
+    <Gamepad2 size={24} />
+  );
+}
+
+function Check({
+  label,
+  ok,
+  pending,
+  failed,
+}: {
+  label: string;
+  ok: boolean;
+  pending?: boolean;
+  failed?: boolean;
+}) {
+  const Icon = pending ? Download : ok ? CheckCircle2 : CircleAlert;
   return (
     <div>
       <dt>{label}</dt>
-      <dd data-ready={ok}>
+      <dd data-ready={failed ? "failed" : pending ? "pending" : ok}>
         <Icon size={14} />
-        {ok ? "Encontrado" : "Não confirmado"}
+        {failed
+          ? "Falha no modelo"
+          : pending
+            ? "Sob demanda"
+            : ok
+              ? "Encontrado"
+              : "Não confirmado"}
       </dd>
     </div>
   );
 }
 
-export function EngineCard({ health: h }: { health: EngineHealth }) {
+export function EngineCard({
+  health: h,
+  children,
+  menu,
+  extraInfo,
+  highlighted,
+}: {
+  health: EngineHealth;
+  children?: React.ReactNode;
+  menu?: React.ReactNode;
+  extraInfo?: string;
+  highlighted?: boolean;
+}) {
   const info = engines[h.engine];
   const renpy = h.engine === "Ren'Py";
   const component =
@@ -67,43 +116,54 @@ export function EngineCard({ health: h }: { health: EngineHealth }) {
         : "Hook Ren’Py"
       : (info?.component ?? "Runtime");
   return (
-    <article className="engine-card">
+    <article
+      className="engine-card"
+      data-highlighted={highlighted}
+      tabIndex={highlighted ? -1 : undefined}
+    >
       <div className="engine-image" data-engine={h.engine} aria-hidden="true">
-        {info ? (
-          <img
-            src={info.image}
-            alt=""
-            className={info.mono ? "engine-symbol" : undefined}
-          />
-        ) : (
-          <Gamepad2 size={34} />
-        )}
+        <EngineLogo engine={h.engine} />
       </div>
       <div className="engine-info">
-        <h3>{h.engine === "Unreal" ? "Unreal Engine" : h.engine}</h3>
-        <p data-tip={h.details}>{info?.description ?? h.details}</p>
+        <div className="engine-heading">
+          <h3>{h.engine === "Unreal" ? "Unreal Engine" : h.engine}</h3>
+          <LibraryPopover
+            label={"Informações de " + h.engine}
+            trigger={
+              <span
+                data-tip={[info?.description ?? h.details, extraInfo]
+                  .filter(Boolean)
+                  .join(" ")}
+              >
+                <Info size={15} />
+              </span>
+            }
+          >
+            {() => (
+              <div className="engine-pop-info">
+                <strong>{h.engine}</strong>
+                <p>{info?.description ?? h.details}</p>
+                {extraInfo && <p>{extraInfo}</p>}
+              </div>
+            )}
+          </LibraryPopover>
+          {menu}
+        </div>
+
         <dl>
           {!info && <Check label="Código-fonte" ok={h.sourceFound} />}
           <Check
-            label={component}
+            label={h.native ? (info?.component ?? "Componentes") : component}
+            pending={!!h.native}
             ok={h.runtimeFound && (!info || h.sourceFound)}
           />
-          <Check label="Modelo offline" ok={h.modelFound} />
+          <Check
+            label="Modelo offline"
+            ok={h.modelFound && !h.modelError}
+            failed={h.modelError}
+          />
         </dl>
-      </div>
-    </article>
-  );
-}
-
-export function UpcomingEngineCard() {
-  return (
-    <article className="engine-card engine-upcoming">
-      <div className="engine-image" aria-hidden="true">
-        <CircleHelp size={32} />
-      </div>
-      <div className="engine-info">
-        <h3>Novo motor</h3>
-        <p>O motor será escolhido em breve.</p>
+        {children}
       </div>
     </article>
   );

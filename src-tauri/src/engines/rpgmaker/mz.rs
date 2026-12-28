@@ -102,7 +102,10 @@ pub(super) fn install_variant(root: &Path, game: &Game, port: u16, family: &str)
     }
     fs::create_dir_all(plugin_path.parent().ok_or("Pasta de plugins inválida")?)
         .map_err(|error| error.to_string())?;
-    fs::write(&plugin_path, PLUGIN_SOURCE)
+    let module = crate::engine_modules::module("rpgmaker");
+    let plugin = module.as_ref().and_then(|m|m.get("rpgmaker/js/SFTranslator.js"))
+        .map(String::as_str).unwrap_or(PLUGIN_SOURCE);
+    fs::write(&plugin_path, plugin)
         .map_err(|error| format!("Falha ao instalar plugin {family}: {error}"))?;
 
     let entry = serde_json::json!({

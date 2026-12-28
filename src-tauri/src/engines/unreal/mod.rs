@@ -63,7 +63,7 @@ impl EngineAdapter for Unreal {
             return Ok(EngineSession { server: None, port: None, log_tail: None, marker: None });
         }
         let (mut server, port) = super::argos::start(app,game,runtimes,"unreal")?;
-        let log_tail = match observer::start(app, game, runtimes, Some(port), stop_tail) {
+        let log_tail = match observer::start(app, game, &crate::native::folder(runtimes,"ue4ss"), Some(port), stop_tail) {
             Ok(log_tail) => log_tail,
             Err(error) => {
                 server.kill().ok();
@@ -78,6 +78,7 @@ impl EngineAdapter for Unreal {
 
     fn health(&self, runtimes: Option<&Path>, models_present: bool) -> EngineHealth {
         EngineHealth {
+            native: None,
             engine: self.name().into(),
             source_found: true,
             runtime_found: runtimes.is_some_and(|root| self.runtime_ready(root)),
@@ -88,6 +89,6 @@ impl EngineAdapter for Unreal {
     }
 
     fn runtime_ready(&self, runtimes: &Path) -> bool {
-        observer::ready(runtimes) && runtimes.join("unity/lt.exe").is_file()
+        observer::ready(&crate::native::folder(runtimes,"ue4ss")) && crate::native::folder(runtimes,"argos").join("unity/lt.exe").is_file()
     }
 }

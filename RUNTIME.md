@@ -2,7 +2,7 @@
 
 A raiz do repositório é a raiz do aplicativo: `engines/` contém os adaptadores, `scripts/` as ferramentas, `.venv/` o ambiente de build, `logs/` os registros locais e `docs/history/` a documentação histórica. Os documentos históricos descrevem etapas anteriores e não são instruções do build atual.
 
-O instalador inclui os executáveis congelados, Python, bibliotecas nativas e MiniSBD. O usuário final não instala Python, pip ou LibreTranslate.
+A partir da versão 1.1.0, os executáveis, Python, bibliotecas nativas e MiniSBD são [pacotes sob demanda](engines/README.md#componentes-nativos). O usuário final não instala Python, pip ou LibreTranslate.
 
 ## Organização
 
@@ -20,20 +20,20 @@ Na máquina de build são necessários Windows x64, Python 3.12, Node.js, Rust e
 npm install
 npm run runtimes
 npm run tauri dev
-# Para gerar instaladores completos:
+# Para gerar o instalador e os pacotes separados:
 npm run release
 ```
 
-Na raiz do repositório, `runtimes` cria `.venv`, instala `scripts/runtime-requirements.txt` e compila os motores. MiniSBD entra no pacote; modelos de tradução pessoais não entram. `release` executa essa preparação automaticamente. A compilação Rust de distribuição rejeita motores ausentes.
+Em desenvolvimento, `npm run runtimes` prepara os arquivos em `src-tauri/resources/runtimes`. A distribuição usa uma pasta temporária limpa e gera os ZIPs em `release/native`. O build de distribuição confere os pacotes e incorpora o catálogo com os hashes esperados.
+
+Após baixar todos os componentes, o diretório local de dados contém a seguinte estrutura.
 
 ```text
-SFTranslator/
-  uat-desktop.exe
-  runtimes/
-    manifest.json
-    minisbd/
-    renpy/lt.exe + _internal/ + uat/ + game/
-    unity/lt.exe + _internal/
+com.uat.desktop/native-v1/
+  <hash MiniSBD>/minisbd/
+  <hash Argos>/unity/lt.exe + _internal/
+  <hash LibreTranslate>/renpy/lt.exe + _internal/ + uat/ + game/
+  <hash UE4SS>/unreal/ + unreal-59/ + unreal-legacy/
 ```
 
 Os diretórios `_internal` contêm Python e bibliotecas nativas; nunca distribua somente os executáveis.

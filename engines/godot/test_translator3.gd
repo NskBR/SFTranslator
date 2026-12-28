@@ -11,6 +11,9 @@ func run_tests():
     var button = Button.new()
     button.text = "[ LOAD ]"
     get_root().add_child(button)
+    var option = Button.new()
+    option.text = "[ ❤️ Hello! ♡ ]"
+    get_root().add_child(option)
     var rich = RichTextLabel.new()
     rich.bbcode_enabled = true
     get_root().add_child(rich)
@@ -20,7 +23,7 @@ func run_tests():
     line.text = "Hello!"
     line.visible_characters = 2
     hook._process(1)
-    if button.text != "[ CARREGAR ]" or line.text != "Hello!":
+    if option.text != "[ ❤️ Olá! ♡ ]" or button.text != "[ CARREGAR ]" or line.text != "Hello!":
         printerr("FAIL menu or reveal ", button.text, line.text)
         quit(1)
         return
@@ -28,6 +31,13 @@ func run_tests():
     hook._process(1)
     if line.text != "Olá!" or rich.bbcode_text != "[b]Olá![/b] {name} (+2STR)":
         printerr("FAIL dialogue ", line.text, rich.bbcode_text, rich.text)
+        quit(1)
+        return
+    hook.dirty.clear()
+    option.text = "[ ❤️ Hello! ♡ ]"
+    hook._process(0.001)
+    if option.text != "[ ❤️ Olá! ♡ ]":
+        printerr("FAIL reset before draw")
         quit(1)
         return
     print("Godot 3 translation tests passed")

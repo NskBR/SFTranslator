@@ -45,6 +45,13 @@ pub(crate) fn port() -> Result<u16, String> {
 
 pub(crate) fn session_log(app: &AppHandle, kind: &str, text: impl Into<String>) {
     let text = text.into();
+    if let Some(ms) = text.strip_prefix("[METRIC] latency_ms=")
+        .or_else(|| text.split_once("TRAD_LATENCY_MS: ").map(|(_, value)| value))
+        .and_then(|value| value.trim().parse::<u64>().ok()) {
+        let id = CURRENT.with(|x| x.borrow().clone());
+        if !id.is_empty() { let _ = metrics::record_latency(app, &id, ms); }
+        return;
+    }
     if let Some(count) = metrics::failed_marker(&text) {
         let id = CURRENT.with(|x| x.borrow().clone());
         if !id.is_empty() {
@@ -90,7 +97,7 @@ pub(crate) fn spawn_streaming(
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
     command.env("SFTRANSLATOR_MANAGED_RUNTIME", "1");
     if let Ok(runtime) = runtime_directory(app) {
-        command.env("UAT_SBD_DIR", runtime.join("minisbd"));
+        command.env("UAT_SBD_DIR", crate::native::folder(&runtime,"minisbd").join("minisbd"));
     }
     hide_console(&mut command);
     let mut child = command
@@ -599,16 +606,14 @@ pub(crate) fn launch_game(
     if adapter.translation_available(game) && !game.model_installed {
         return Err("Instale o modelo configurado antes de iniciar o jogo.".into());
     }
+    let project = runtime_directory(&app)?;
+    if adapter.translation_available(game)
+        && (crate::native::missing(&project,&game.engine)?.is_some() || !adapter.runtime_ready(&project)) {
+        return Err(format!("Instale os componentes de {} na aba Motores.",game.engine));
+    }
     game.last_launch = Some(chrono::Utc::now().to_rfc3339());
     let game = game.clone();
     save_games(&app, &games)?;
-    let project = runtime_directory(&app).unwrap_or_default();
-    if adapter.translation_available(&game) && !adapter.runtime_ready(&project) {
-        return Err(format!(
-            "Runtime {} não encontrado no aplicativo.",
-            game.engine
-        ));
-    }
     let control = Arc::new(Control::default());
     {
         let mut sessions = ACTIVE.lock().unwrap();

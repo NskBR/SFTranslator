@@ -2,13 +2,14 @@
 from pathlib import Path
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
 
 APP = Path(__file__).resolve().parents[1]
 ENGINES = APP / "engines"
-OUTPUT = APP / "src-tauri/resources/runtimes"
+OUTPUT = Path(os.environ.get("SFT_NATIVE_STAGE", APP / "src-tauri/resources/runtimes"))
 WORK = APP / "src-tauri/target/runtime-build"
 
 

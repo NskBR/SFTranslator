@@ -2,6 +2,8 @@ mod visual;
 mod fonts;
 mod catalog;
 mod engines;
+mod engine_modules;
+mod native;
 mod models;
 mod metrics;
 mod session;
@@ -164,6 +166,7 @@ impl Default for AppSettings {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct EngineHealth {
+    native: Option<native::Missing>,
     engine: String,
     source_found: bool,
     runtime_found: bool,
@@ -175,6 +178,7 @@ struct EngineHealth {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct TranslationModel {
+    failed: bool,
     id: String,
     from_code: String,
     from_name: String,
@@ -735,17 +739,10 @@ fn clear_game_cache(app: AppHandle, game_id: String) -> Result<(), String> {
 }
 
 fn runtime_directory(app: &AppHandle) -> Result<PathBuf, String> {
-    let mut candidates = vec![app.path().resource_dir().map_err(|e| e.to_string())?.join("runtimes")];
     if cfg!(debug_assertions) {
-        candidates.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/runtimes"));
+        return Ok(Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/runtimes"));
     }
-    candidates.into_iter().find(|root| root.join("manifest.json").is_file()
-        && (root.join("unity/lt.exe").is_file() || root.join("renpy/lt.exe").is_file()))
-        .ok_or_else(|| if cfg!(debug_assertions) {
-            "Motores de desenvolvimento ausentes ou incompletos. Abra pelo Dev.bat para preparar os runtimes.".into()
-        } else {
-            "Motores integrados ausentes. Reinstale o SFTranslator usando o instalador completo.".into()
-        })
+    Ok(app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("native-v1"))
 }
 
 #[tauri::command]
@@ -754,7 +751,17 @@ fn engine_health(app: AppHandle) -> Vec<EngineHealth> {
     let models_present = models_directory(&app)
         .map(|path| !catalog::installed_packages(&path.join("argos-translate")).is_empty())
         .unwrap_or(false);
-    engines::health(runtimes.as_deref(), models_present)
+    let mut health = engines::health(runtimes.as_deref(), models_present);
+    if let Some(root) = runtimes {
+        for h in &mut health {
+            h.native = native::missing(&root, &h.engine).ok().flatten();
+            if h.native.is_some() {
+                h.runtime_found = false;
+                h.details = "Componentes disponíveis para download na aba Motores.".into();
+            }
+        }
+    }
+    health
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -767,6 +774,7 @@ pub fn run() {
     builder
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            engine_modules::init(app.path().app_data_dir()?.join("engine-modules"));
             library::ROOT.set(app.path().app_data_dir()?.join("translations")).ok();
             themes::official_themes::restore_catalog(app.handle());
             let open = tauri::menu::MenuItem::with_id(app, "tray-open", "Abrir SFTranslator", true, None::<&str>)?;
@@ -825,6 +833,8 @@ pub fn run() {
             configure_game,
             apply_unity_fix,
             cache_admin::remove_games, cache_admin::cache_inventory,
+            cache_admin::center::center_rows, cache_admin::center::center_edit,
+            cache_admin::center::center_terms, cache_admin::center::center_backup,
             cache_admin::cache_details, cache_admin::delete_game_cache,
             library::check_library, library::relocate_game,
             feedback::store_report, feedback::reports, feedback::export_reports, feedback::clear_reports,
@@ -852,6 +862,10 @@ pub fn run() {
             session::launch_game,
             session::stop_game_session,
             engine_health,
+            engine_modules::engine_modules,
+            native::install_native,
+            native::maintenance::engine_maintenance,
+            native::cancel_native,
             models::list_models,
             metrics::translation_metrics,
             updater::check_for_updates,

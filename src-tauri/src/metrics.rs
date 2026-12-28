@@ -8,6 +8,10 @@ struct GameMetrics {
     words: u64,
     #[serde(default)]
     failed_words: Option<u64>,
+    #[serde(default)]
+    latency_ms: u64,
+    #[serde(default)]
+    samples: u64,
     worked: bool,
     failed: bool,
 }
@@ -65,8 +69,17 @@ pub(crate) fn record_words(app: &AppHandle, game_id: &str, words: u64) -> Result
     })?
 }
 
-pub(crate) fn game_counts(app: &AppHandle, id: &str) -> Result<(u64, Option<u64>), String> {
-    with_store(app, |store| store.games.get(id).map(|g| (g.words, g.failed_words)).unwrap_or_default())
+// Accumulate in memory. The normal word/session flush persists these samples.
+pub(crate) fn record_latency(app: &AppHandle, id: &str, ms: u64) -> Result<(),String> {
+    with_store(app, |store|{
+        let g = store.games.entry(id.to_owned()).or_default();
+        g.latency_ms = g.latency_ms.saturating_add(ms);
+        g.samples = g.samples.saturating_add(1);
+    })
+}
+
+pub(crate) fn game_counts(app: &AppHandle, id: &str) -> Result<(u64, Option<u64>, Option<u64>, u64), String> {
+    with_store(app, |store| store.games.get(id).map(|g| (g.words, g.failed_words, g.latency_ms.checked_div(g.samples), g.samples)).unwrap_or_default())
 }
 
 pub(crate) fn record_failed_words(app: &AppHandle, id: &str, count: u64) -> Result<(), String> {

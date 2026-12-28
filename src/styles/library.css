@@ -41,7 +41,7 @@
 }
 .game-card::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 3px; border-radius: 12px 0 0 12px; background: var(--disabled); }
 .game-card.install-pending::before { background: var(--status-warning); }
-.game-card.install-installed::before { background: var(--ready); }
+.game-card.install-installed::before { background: var(--status-installed); }
 .game-card.install-unavailable::before { background: var(--danger); }
 .game-card.install-unconfigured::before { background: var(--status-unconfigured); }
 .game-card.running { border-color: rgba(16,216,120,.28); }
@@ -64,7 +64,7 @@
 .status { display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: var(--font-small); }
 .status .dot { margin: 0; }
 .status .dot.pending { background: var(--status-warning); }
-.status .dot.installed { background: var(--ready); }
+.status .dot.installed { background: var(--status-installed); }
 .status .dot.unavailable { background: var(--danger); }
 .status .dot.unconfigured { background: var(--status-unconfigured); }
 .game-last-launch { min-width: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; color: var(--muted); font-size: var(--font-label); text-align: right; }

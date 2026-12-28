@@ -119,7 +119,7 @@ impl EngineAdapter for Unity {
         runtimes: &Path,
         _stop_tail: Arc<AtomicBool>,
     ) -> Result<EngineSession, String> {
-        let launcher = runtimes.join("unity/lt.exe");
+        let launcher = crate::native::folder(runtimes,"argos").join("unity/lt.exe");
         if !launcher.is_file() {
             return Err(format!(
                 "Runtime Unity não encontrado em {}",
@@ -154,6 +154,11 @@ impl EngineAdapter for Unity {
                 .env("UAT_STATE_DIR", game_root.join("uat-unity"))
                 .env("UAT_MODELS_DIR", &universal_models)
                 .env("PYTHONIOENCODING", "utf-8");
+            install.env_remove("SFT_VERIFIED_LOADERS");
+            let loaders = crate::engine_modules::module("unity")
+                .and_then(|mut files| files.remove("uat-unity/loaders.json"))
+                .unwrap_or_else(|| include_str!("../../../../engines/uat-unity/loaders.json").into());
+            install.env("SFT_VERIFIED_LOADERS", loaders);
             run_stage(install, app, "Verificando e instalando componentes Unity ausentes")?;
         } else {
             session_log(
@@ -181,6 +186,7 @@ impl EngineAdapter for Unity {
         run_stage(config, app, "Configurando XUnity e o fluxo universal")?;
         let state = game_root.join("uat-unity/unity_uat_config.json");
         let mut cfg:serde_json::Value=serde_json::from_slice(&fs::read(&state).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;
+        cfg["sft_terms"] = crate::cache_admin::center::rules(game)?;
         cfg["server"]["port"]=serde_json::json!(port);
         fs::write(state,cfg.to_string()).map_err(|e|e.to_string())?;
         let ini=game_root.join("BepInEx/config/AutoTranslatorConfig.ini");
@@ -211,11 +217,12 @@ impl EngineAdapter for Unity {
     }
 
     fn health(&self, runtimes: Option<&Path>, models_present: bool) -> EngineHealth {
-        let root = runtimes.map(|path| path.join("unity"));
+        let root = runtimes.map(|path| crate::native::folder(path,"argos").join("unity"));
         let ready = root
             .as_ref()
             .is_some_and(|path| path.join("lt.exe").is_file());
         EngineHealth {
+            native: None,
             engine: self.name().into(),
             source_found: ready,
             runtime_found: ready,
@@ -227,7 +234,7 @@ impl EngineAdapter for Unity {
     }
 
     fn runtime_ready(&self, runtimes: &Path) -> bool {
-        runtimes.join("unity/lt.exe").is_file()
+        crate::native::folder(runtimes,"argos").join("unity/lt.exe").is_file()
     }
 }
 

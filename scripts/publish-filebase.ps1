@@ -15,6 +15,20 @@ function Get-Sha256($file) {
     finally { $algorithm.Dispose(); $stream.Dispose() }
 }
 $hash = Get-Sha256 $installer.FullName
+$nativeDir = Join-Path $root 'release/native'
+$nativePath = Join-Path $nativeDir 'native.json'
+$native = Get-Content -Raw -LiteralPath $nativePath | ConvertFrom-Json
+if ($native.version -ne $version -or (Get-Content -Raw -LiteralPath (Join-Path $nativeDir 'setup.sha256')).Trim() -cne "$hash $(Get-Sha256 $nativePath)") {
+    throw 'O catalogo de componentes nao corresponde ao instalador.'
+}
+$packages = foreach ($id in 'argos','minisbd','renpy','ue4ss') {
+    $item = $native.packages.$id
+    if ($item.sha256 -cnotmatch '^[a-f0-9]{64}$') { throw "Pacote invalido: $id" }
+    $archive = Get-Item -LiteralPath (Join-Path $nativeDir "$($item.sha256).zip")
+    if ($archive.Length -ne $item.size -or (Get-Sha256 $archive.FullName) -cne $item.sha256) { throw "Pacote divergente: $id" }
+    Write-Host "$id -> $($archive.Name)"
+    $item
+}
 $key = "$($config.prefix)/releases/$version"
 $url = "$($config.publicBaseUrl)/$($config.publicPrefix)/releases/$version/$name"
 $notesPath = Join-Path $root "docs/release-notes/$version.txt"
@@ -67,6 +81,15 @@ try {
     $jsonPath = Join-Path $temp 'latest.json'
     [IO.File]::WriteAllText($jsonPath, $manifestJson, $utf8)
     $immutable = 'public,max-age=31536000,immutable'
+    foreach ($item in $packages) {
+        $asset = "native/$($item.sha256).zip"
+        $objectKey = "$($config.prefix)/$asset"
+        $found = Invoke-S3 s3api list-objects-v2 --bucket $bucket --prefix $objectKey --max-items 1 --output json | ConvertFrom-Json
+        if ($found.Contents.Key -notcontains $objectKey) {
+            Upload (Join-Path $root "release/$asset") $objectKey $immutable 'application/zip'
+        }
+        Assert-PublicHash "$($config.publicBaseUrl)/$($config.publicPrefix)/$asset" $item.sha256 $item.size
+    }
     Write-Host '[2/5] Enviando o instalador...'
     Upload $installer.FullName "$key/$name" $immutable 'application/octet-stream'
     Write-Host '[3/5] Baixando o instalador pelo Worker para verificar a integridade...'

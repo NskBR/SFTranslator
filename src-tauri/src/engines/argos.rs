@@ -13,7 +13,7 @@ pub(super) fn start(
     runtimes: &Path,
     namespace: &str,
 ) -> Result<(Child, u16), String> {
-    let launcher = runtimes.join("unity/lt.exe");
+    let launcher = crate::native::folder(runtimes,"argos").join("unity/lt.exe");
     if !launcher.is_file() {
         return Err("Servidor Argos integrado não encontrado no aplicativo.".into());
     }
@@ -33,6 +33,7 @@ pub(super) fn start(
         "target_language": game.target_language,
         "flow_mode": game.flow_mode,
         "intermediate_language": game.intermediate_language.as_deref().unwrap_or("en"),
+        "sft_terms": crate::cache_admin::center::rules(game)?,
         "server": {"port": port}
     });
     fs::write(

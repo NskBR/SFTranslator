@@ -58,7 +58,7 @@ As versões de RPG Maker são sugeridas quando a estrutura do jogo permite a ide
 3. Instale os modelos Argos pelo aplicativo. Eles ficam no diretório de dados do SFTranslator e são reutilizados entre jogos compatíveis.
 4. Inicie o jogo pela biblioteca. O console acompanha a preparação do motor, o servidor local e as traduções. O cache evita traduzir repetidamente o mesmo texto no mesmo fluxo.
 
-Os runtimes locais entram no instalador. A integração específica de alguns jogos, como BepInEx/XUnity para Unity, pode ser obtida e instalada ao iniciar conforme a versão do jogo. A primeira abertura de um jogo IL2CPP pode demorar enquanto o BepInEx gera as assemblies de interop.
+A partir da versão 1.1.0, baixe os componentes locais na aba **Motores** ou confirme o download ao iniciar o primeiro jogo. O app reaproveita os pacotes compatíveis entre jogos e versões. A integração específica de alguns jogos, como BepInEx/XUnity para Unity, pode ser obtida e instalada ao iniciar conforme a versão do jogo. A primeira abertura de um jogo IL2CPP pode demorar enquanto o BepInEx gera as assemblies de interop.
 
 ## Desenvolvimento
 

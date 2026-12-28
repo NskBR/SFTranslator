@@ -26,6 +26,15 @@ pub(super) fn cache_directory(game: &Game) -> Result<PathBuf, String> {
         .join(flow_key(game)))
 }
 
+// Old cache entries can predate symbol protection in the local server.
+fn preserves_icons(original: &str, translated: &str) -> bool {
+    fn icon(c: &char) -> bool {
+        matches!(*c as u32, 0x200d | 0x20e3 | 0x2300..=0x23ff | 0x2600..=0x27bf |
+            0xe000..=0xf8ff | 0xfe0e..=0xfe0f | 0x1f000..=0x1faff)
+    }
+    original.chars().filter(icon).eq(translated.chars().filter(icon))
+}
+
 fn translate(client: &Client, port: u16, game: &Game, text: &str) -> Result<String, String> {
     let payload = serde_json::to_vec(&serde_json::json!({
         "q": text,
@@ -118,11 +127,16 @@ pub(super) fn start(
                 }
                 let digest = format!("{:x}", Sha256::digest(text.as_bytes()));
                 let cached = cache.join(format!("{digest}.txt"));
-                let cached_value = memory.get(&digest).cloned().map(Ok).unwrap_or_else(|| fs::read_to_string(&cached));
-                let from_cache = cached_value.is_ok();
+                let cached_value = memory.get(&digest).cloned()
+                    .or_else(|| fs::read_to_string(&cached).ok())
+                    .filter(|value| preserves_icons(&text, value));
+                let from_cache = cached_value.is_some();
                 let translation = match cached_value {
-                    Ok(value) => value,
-                    Err(_) => match translate(&client, port, &game, &text) {
+                    Some(value) => value,
+                    None => match translate(&client, port, &game, &text).and_then(|value| {
+                        if preserves_icons(&text, &value) { Ok(value) }
+                        else { Err("Símbolos alterados na tradução".to_owned()) }
+                    }) {
                         Ok(value) => {
                             if value != text { fs::write(&cached, &value).ok(); }
                             value
@@ -134,6 +148,11 @@ pub(super) fn start(
                     },
                 };
                 if translation != text && !memory.contains_key(&digest) {
+                    let original = cached.with_extension("src");
+                    if cached.is_file() && !original.exists() {
+                        use std::io::Write;
+                        if let Ok(mut f) = fs::File::create_new(original) { let _ = f.write_all(text.as_bytes()); }
+                    }
                     if memory.len() >= 512 { memory.clear(); }
                     memory.insert(digest, translation.clone());
                 }
@@ -158,6 +177,13 @@ pub(super) fn start(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preserves_choice_icons_in_order() {
+        assert!(preserves_icons("♡ Yes ❤️👩‍💻", "♡ Sim ❤️👩‍💻"));
+        assert!(!preserves_icons("♡♡ Yes", "♡ Sim"));
+        assert!(!preserves_icons("♡ Yes ❤️", "❤️ Sim ♡"));
+    }
 
     #[test]
     fn direct_and_chained_cache_keys_differ() {
