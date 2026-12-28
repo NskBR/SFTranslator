@@ -10,7 +10,7 @@ A aba **Motores** mostra o estado dos componentes, as versões e as ações de c
 | Ren'Py | Integração RPY e scripts Python selecionados em `uat-renpy/` |
 | Unity | Lista de pacotes e hashes em `uat-unity/loaders.json` para o instalador |
 
-A lista completa de arquivos fica em `scripts/engine-catalog.mjs` e em `src-tauri/src/engine_modules.rs`. O suporte a novos arquivos, motores, adaptadores Rust, OCR, UE4SS e executáveis do servidor continua dependendo de uma versão do aplicativo. A atualização do catálogo Unity vale na próxima instalação de componentes e preserva instalações existentes.
+A lista completa de arquivos fica em `scripts/engine-catalog.mjs` e em `src-tauri/src/engine_modules.rs`. O suporte a novos tipos de módulos, motores e adaptadores Rust continua dependendo de uma versão do aplicativo. A atualização do catálogo Unity vale na próxima instalação de componentes e preserva instalações existentes.
 
 ## Publicar uma correção de módulo
 
@@ -35,7 +35,7 @@ A pasta `engine-modules` nos dados do aplicativo guarda o catálogo e, por motor
 
 ## Componentes nativos
 
-O instalador 1.1.0 incorpora os tamanhos e hashes SHA-256 dos pacotes Windows x64. Os ZIPs ficam no Filebase. O catálogo assinado do GitHub continua responsável pelos módulos de scripts. Alterar um binário ou seu hash requer outra versão do desktop.
+O instalador 1.1.0 incorpora os tamanhos e hashes SHA-256 dos pacotes Windows x64. Os ZIPs ficam no Filebase. As versões antigas precisam receber uma atualização do aplicativo para reconhecer as dependências assinadas de forma independente.
 
 | Pacote | Utilização |
 | --- | --- |
@@ -53,18 +53,18 @@ Use **Motores** para instalar antecipadamente ou confirme o tamanho ao iniciar o
 3. Confira com `scripts/publish-filebase.ps1 -DryRun`. O fluxo de publicação normal confere o vínculo entre o instalador e o catálogo, envia os ZIPs ausentes e baixa cada arquivo pelo Worker para comparar tamanho e hash antes de publicar a atualização. Preserve os objetos antigos para os clientes que ainda usam outras versões.
 4. Em uma instalação limpa, teste o primeiro download, o cancelamento, a retomada por nova tentativa e a abertura offline. Instale Godot antes de Unreal para verificar que apenas o UE4SS é solicitado na segunda instalação.
 
-`npm run runtimes` mantém o fluxo de desenvolvimento local. O modo de desenvolvimento usa os arquivos dessa pasta diretamente.
+O modo dev usa o mesmo catálogo `src-tauri/native.json` e os mesmos downloads verificados da versão instalada. A preparação da distribuição sincroniza o catálogo. O comando `npm run runtimes` fica disponível para testes isolados de desenvolvimento.
 
 ### Manutenção pelo menu de cada motor
 
 Cada motor ativado tem um registro em `native-v1/registered`. Se todos os pacotes necessários estiverem disponíveis, a ativação dispensa um novo download. O menu de três pontos oferece quatro ações.
 
-- **Verificar integridade** confere os scripts baixados e compara o conteúdo dos pacotes com o resumo SHA-256 das listas ordenadas de arquivos incorporado ao desktop.
+- **Verificar integridade** confere os scripts baixados e compara o conteúdo dos pacotes com o resumo SHA-256 das listas ordenadas de arquivos do pacote ativo.
 - **Reparar motor** repõe os pacotes com problemas e recupera os scripts inválidos pelo catálogo assinado. O reparo e a remoção exigem que as sessões estejam encerradas.
 - **Ver espaço ocupado** separa os arquivos exclusivos dos compartilhados. A estimativa usa o tamanho lógico dos arquivos da versão atual, sem contabilizar diferenças de alocação no disco ou pacotes de versões antigas.
-- **Desinstalar motor** remove o registro, as cópias locais de scripts e os pacotes sem outro motor ativo que dependa deles. O app confere novamente a estimativa antes da remoção. Os modelos, os caches e os arquivos nas pastas dos jogos permanecem intactos.
+- **Desinstalar motor** remove o registro, as cópias locais de scripts e os pacotes exclusivos. Argos e MiniSBD permanecem instalados até a remoção manual em **Dependências**. O app confere novamente a estimativa antes da remoção. Os modelos, os caches e os arquivos nas pastas dos jogos permanecem intactos.
 
-O modo de desenvolvimento protege os runtimes do checkout. Somente as cópias locais dos scripts entram na manutenção nesse modo.
+Dev e produção compartilham os pacotes em `%LOCALAPPDATA%/com.uat.desktop/native-v1` e os scripts assinados em `%APPDATA%/com.uat.desktop/engine-modules`. A manutenção afeta as duas versões e preserva os arquivos do checkout. Godot e RPG Maker exigem a instalação dos respectivos scripts também em dev.
 
 ## Histórico por motor
 
@@ -90,4 +90,12 @@ O adaptador de Unity, também usado por Godot, Unreal e RPG Maker, delega a trad
 
 Execute `python scripts/test-translation-core.py` em um ambiente com `regex`. Para incluir inferência local, use um ambiente com Argos e MiniSBD, defina `ARGOS_PACKAGES_DIR` com os pacotes JA → EN e EN → PB, `UAT_SBD_DIR` com os modelos de segmentação e `SFT_TEST_MODELS=1`. O teste bloqueia conexões de rede durante a inferência. Ele não inicia servidores ou jogos.
 
-As mudanças nos servidores só chegam à produção em novos pacotes nativos. A consulta de `latest.json` cobre os módulos de cada motor. As versões dos pacotes nativos permanecem vinculadas ao desktop.
+## Atualizar uma dependência sem gerar instalador
+
+Abra **Motores → Dependências → Verificar atualizações**. A consulta manual e a consulta periódica de 20 segundos usam o mesmo `engines/latest.json`. A consulta não instala nada. A primeira instalação de um motor obtém também as dependências necessárias. Para trocar a versão de um pacote instalado, encerre os jogos, clique em **Atualizar** e confirme. **Reparar** mantém a versão ativa. A remoção só é permitida sem motores vinculados.
+
+1. Prepare em uma pasta limpa apenas os arquivos de distribuição. Use `unity/` para `argos`, `minisbd/` para `minisbd`, `renpy/` para `renpy` ou as três pastas Unreal para `ue4ss`. Os servidores devem incluir a pasta `_internal`. A versão inicial de cada pacote é 1.0.0, independente da versão da biblioteca.
+2. Exemplo para MiniSBD — execute `py -3.12 scripts/native_packages.py component minisbd 1.0.1 D:/stage`. Confira o ZIP em `release/components/minisbd` e os metadados no arquivo `native.json` dessa pasta.
+3. Envie apenas o ZIP para a mesma rota do Filebase usada na distribuição do desktop. Baixe `https://sftranslator-updates.nskbr.workers.dev/sftranslator/desktop/native/<sha256>.zip` e confira o tamanho e o SHA-256 antes de prosseguir. Preserve os ZIPs anteriores.
+4. Na máquina de publicação, execute `node scripts/engine-catalog.mjs component minisbd 1.0.1 X.Y.Z "Notas da atualização"`, substituindo X.Y.Z pela versão mínima compatível do app. A assinatura vincula o ID, as versões, os hashes, os tamanhos, a contagem de arquivos e as notas. O aplicativo valida a assinatura antes de aceitar a entrada e verifica o ZIP e os arquivos extraídos antes da ativação.
+5. Execute `node scripts/engine-catalog.mjs check`, revise e publique `engines/manifest.json` e `engines/latest.json` juntos no ramo do catálogo. Confira o indicador da aba Dependências em uma instalação com a versão anterior. Os catálogos antigos sem o campo `components` continuam válidos para a primeira instalação.

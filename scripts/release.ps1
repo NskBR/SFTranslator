@@ -36,16 +36,19 @@ try {
 
     $artifacts | Copy-Item -Destination $releaseDirectory -Force
     $installerPath = Join-Path $releaseDirectory $artifacts[0].Name
-    $installerStream = [IO.File]::OpenRead($installerPath)
-    $sha256 = [Security.Cryptography.SHA256]::Create()
-    try {
-        $hash = [BitConverter]::ToString($sha256.ComputeHash($installerStream)).Replace('-', '').ToLowerInvariant()
+    function Get-ReleaseSha256($path) {
+        $stream = [IO.File]::OpenRead($path)
+        $sha256 = [Security.Cryptography.SHA256]::Create()
+        try {
+            return [BitConverter]::ToString($sha256.ComputeHash($stream)).Replace('-', '').ToLowerInvariant()
+        }
+        finally {
+            $sha256.Dispose()
+            $stream.Dispose()
+        }
     }
-    finally {
-        $sha256.Dispose()
-        $installerStream.Dispose()
-    }
-    $catalogHash = (Get-FileHash -LiteralPath (Join-Path $releaseDirectory "native/native.json") -Algorithm SHA256).Hash.ToLowerInvariant()
+    $hash = Get-ReleaseSha256 $installerPath
+    $catalogHash = Get-ReleaseSha256 (Join-Path $releaseDirectory 'native/native.json')
     Set-Content -LiteralPath (Join-Path $releaseDirectory "native/setup.sha256") -Value "$hash $catalogHash" -Encoding ASCII
     Set-Content -LiteralPath (Join-Path $releaseDirectory "SHA256SUMS.txt") -Value "$hash  $($artifacts[0].Name)" -Encoding ASCII
     Write-Host "Release pronta em: $releaseDirectory"

@@ -1,13 +1,13 @@
 use super::*;
 use std::path::PathBuf;
 
-const ENGINES: [&str; 5] = ["Unity", "Ren'Py", "Godot", "Unreal", "RPG Maker"];
+pub(super) const ENGINES: [&str; 5] = ["Unity", "Ren'Py", "Godot", "Unreal", "RPG Maker"];
 
 pub(super) fn registration(root: &Path, engine: &str) -> PathBuf {
     root.join("registered").join(engine)
 }
 
-fn safe(meta: &fs::Metadata) -> Result<(), String> {
+pub(super) fn safe(meta: &fs::Metadata) -> Result<(), String> {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
@@ -73,27 +73,25 @@ pub(crate) struct Report {
     shared: u64,
     script: u64,
     download: u64,
+    owners: Vec<&'static str>,
     retained: Vec<&'static str>,
     issues: Vec<&'static str>,
     script_broken: bool,
     installed: bool,
-    development: bool,
     #[serde(skip)]
     remove: Vec<PathBuf>,
 }
 
 fn shared_with(id: &str, engine: &str, others: &[&str]) -> bool {
-    others
+    // Shared runtimes have an independent lifetime, even with zero owners.
+    matches!(id, "minisbd" | "argos") || others
         .iter()
         .any(|&e| e != engine && dependencies(e).is_ok_and(|ids| ids.contains(&id)))
 }
 
 fn report(root: &Path, engine: &str, verify: bool) -> Result<Report, String> {
     let ids = dependencies(engine)?;
-    let mut result = Report {
-        development: packages().is_empty(),
-        ..Report::default()
-    };
+    let mut result = Report::default();
     let (path, broken) = crate::engine_modules::script_info(engine)?;
     result.script_broken = broken;
     if path.try_exists().map_err(err)? {
@@ -104,9 +102,6 @@ fn report(root: &Path, engine: &str, verify: bool) -> Result<Report, String> {
         }
         result.script = meta.len();
         result.remove.push(path);
-    }
-    if result.development {
-        return Ok(result);
     }
     for dir in [root.to_owned(), root.join("registered")] {
         if dir.try_exists().map_err(err)? {
@@ -125,11 +120,14 @@ fn report(root: &Path, engine: &str, verify: bool) -> Result<Report, String> {
         }
     }
     result.installed = owners.contains(&engine);
+    if result.installed && crate::engine_modules::pending_script(engine).is_some() {
+        result.script_broken = true;
+    }
     for &id in ids {
-        let p = packages().get(id).ok_or("Pacote desconhecido.")?;
+        let p = components::current(root, id).package;
         let dir = root.join(&p.sha256);
         let (size, tree) = inventory(&dir, verify)?;
-        if !ready(root, id, p) || (verify && tree != p.tree) {
+        if !ready(root, id, &p) || (verify && tree != p.tree) {
             result.issues.push(title(id));
             result.download += p.size;
         }
@@ -137,6 +135,11 @@ fn report(root: &Path, engine: &str, verify: bool) -> Result<Report, String> {
             result.shared += size;
             if size > 0 {
                 result.retained.push(title(id));
+                for &owner in &owners {
+                    if owner != engine && dependencies(owner)?.contains(&id) && !result.owners.contains(&owner) {
+                        result.owners.push(owner);
+                    }
+                }
             }
         } else if result.installed && dir.try_exists().map_err(err)? {
             result.exclusive += size;
@@ -149,7 +152,7 @@ fn report(root: &Path, engine: &str, verify: bool) -> Result<Report, String> {
     Ok(result)
 }
 
-fn remove(paths: &[PathBuf]) -> Result<(), String> {
+pub(super) fn remove(paths: &[PathBuf]) -> Result<(), String> {
     // Rename on the same volume as each source. Roll back a partial detach.
     let mut moved: Vec<(&PathBuf, PathBuf)> = Vec::new();
     for path in paths {
@@ -215,12 +218,12 @@ pub(crate) async fn engine_maintenance(
 mod tests {
     use super::*;
     #[test]
-    fn keeps_only_needed_packages() {
+    fn keeps_shared_packages_even_after_last_engine() {
         assert!(shared_with("argos", "Godot", &["Godot", "Unity"]));
-        assert!(!shared_with("argos", "Godot", &["Godot", "Ren'Py"]));
+        assert!(shared_with("argos", "Godot", &["Godot", "Ren'Py"]));
         assert!(shared_with("minisbd", "Unreal", &["Ren'Py"]));
         assert!(!shared_with("ue4ss", "Unreal", &["Unity"]));
-        assert!(!shared_with("minisbd", "Unity", &["Unity"]));
+        assert!(shared_with("minisbd", "Unity", &["Unity"]));
     }
     #[test]
     fn detects_same_size_corruption() {

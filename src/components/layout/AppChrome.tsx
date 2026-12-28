@@ -16,8 +16,8 @@ const navigation = [
   ["Cache",Database], ["Modelos", Box], ["Motores", Activity],
 ] as const;
 
-export function AppTitlebar({ onEngineUpdate, onModels, downloads,notifications,onReport,health, version, updateVersion, onUpdate, onMinimize, onMaximize, onClose, onDrag,visual,page,onNavigate,onAbout,compact }: {
-  onEngineUpdate?:(engine:string)=>void;onModels?:(ids:string[])=>void;downloads?:React.ReactNode;notifications?:React.ReactNode;onReport?:()=>void;visual:VisualSettings;page:string;onNavigate:(p:string)=>void;onAbout:()=>void;compact:boolean;health: EngineHealth[]; version: string; updateVersion?: string; onUpdate: () => void;
+export function AppTitlebar({ componentCount, onEngineUpdate, onModels, downloads,notifications,onReport,health, version, updateVersion, onUpdate, onMinimize, onMaximize, onClose, onDrag,visual,page,onNavigate,onAbout,compact }: {
+  componentCount?:number;onEngineUpdate?:(engine:string)=>void;onModels?:(ids:string[])=>void;downloads?:React.ReactNode;notifications?:React.ReactNode;onReport?:()=>void;visual:VisualSettings;page:string;onNavigate:(p:string)=>void;onAbout:()=>void;compact:boolean;health: EngineHealth[]; version: string; updateVersion?: string; onUpdate: () => void;
   onMinimize: () => void; onMaximize: () => void; onClose: () => void; onDrag: () => void;
 }) {
   const logo=useBrandLogo();
@@ -54,7 +54,7 @@ export function AppTitlebar({ onEngineUpdate, onModels, downloads,notifications,
         <img src={logo} alt="SFTranslator" className="titlebar-logo"/>
         <nav className="titlebar-nav">{navigation.map(([label,Icon])=>label==="Motores"?null:<button key={label} aria-label={label} data-tip={label} aria-current={page===label?'page':undefined} onClick={()=>onNavigate(label)}><Icon size={17}/></button>)}</nav>
       </>}
-      <EngineStatusMenu onUpdate={onEngineUpdate} health={health} onModels={onModels??(()=>onNavigate("Modelos"))} onManage={()=>onNavigate("Motores")}/>
+      <EngineStatusMenu componentCount={componentCount} onUpdate={onEngineUpdate} health={health} onModels={onModels??(()=>onNavigate("Modelos"))} onManage={()=>onNavigate("Motores")}/>
     </div>
     <div className="app-title"><strong className="sf-wordmark"><b><i>S</i><i>F</i></b>Translator</strong>{updateVersion && <button type="button" className="titlebar-update" onClick={onUpdate}>Atualização v{updateVersion}</button>}</div>
     <div className="titlebar-trailing">{downloads}{notifications}<button className="report-trigger" aria-label="Relatar problema" data-tip="Relatar problema" onClick={onReport}><Bug size={16}/></button>{actions&&<div className="titlebar-quick-actions"><button onClick={()=>onNavigate('Configurações')} aria-label="Configurações"><Settings size={16}/></button><button onClick={()=>onNavigate('Métricas')} aria-label="Métricas"><BarChart3 size={16}/></button><button onClick={onAbout} aria-label="Sobre"><CircleHelp size={16}/></button></div>}{(visual.controls!=='apple'||visual.skin==='classic98')&&controls}</div>

@@ -1,3 +1,4 @@
+import { useSharedComponents } from "./components/SharedComponents";
 import {saveCover} from "./hooks/useLibraryMedia";
 import {DownloadsMenu} from "./components/DownloadsMenu";
 import {LibraryAlerts,libraryAlerts} from "./components/LibraryAlerts";
@@ -93,6 +94,7 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
   const { sidebarRef, width: sidebarWidth, resizing: isResizingSidebar, compact: isSidebarCompact, startResize: startSidebarResize, toggleWidth: toggleSidebarWidth } = useSidebarWidth(visual.layout);
   const inTauri = "__TAURI_INTERNALS__" in window;
   const engineCatalog=useEngineCatalog(inTauri&&!screenshotMode);
+  const shared=useSharedComponents(inTauri&&!screenshotMode,engineCatalog.modules,health);
   const [engineFocus,setEngineFocus]=useState<{engine:string}>();
   useEffect(()=>{if(page!=="Motores")setEngineFocus(undefined)},[page]);
   const { newIds, markImported, markSeen } = useNewGames();
@@ -281,14 +283,14 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
     const info = (await invoke<EngineHealth[]>("engine_health")).find(h=>h.engine===engine);
     if (!info) throw new Error("Motor indisponível.");
     if (!repair && !info.native) return true;
-    if (!repair && info.native && (info.native.size || forGame)) {
+    if (!repair && info.native) {
     const {names,size}=info.native;
     const amount=(size < 1048576 ? size/1024 : size/1048576).toLocaleString("pt-BR",{maximumFractionDigits:1}) + (size < 1048576 ? " KiB" : " MiB");
     if (!await showNotice({
-      kind:"install",title:(size?"Instalar componentes de ":"Ativar ")+engine+"?",
+      kind:"install",title:(size?"Instalar componentes de ":"Instalar ")+engine+"?",
       message:size?names.join(" + ")+" · "+amount:"Os componentes já estão disponíveis neste computador.",
-      detail:"O download será compartilhado entre jogos compatíveis. Depois, os componentes funcionarão offline.",
-      action:!size?"Ativar e iniciar":forGame?"Baixar e iniciar":"Baixar componentes"
+      detail:size?"O download será compartilhado entre jogos compatíveis. Depois, os componentes funcionarão offline.":"O motor usará os arquivos compartilhados existentes. Nenhum download necessário.",
+      action:!size?(forGame?"Instalar e iniciar":"Instalar"):forGame?"Baixar e iniciar":"Baixar componentes"
     })) return false;
     }
     const id=crypto.randomUUID(), modelId="native/"+engine;
@@ -542,7 +544,7 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
   return <div className="shell"><span className="theme-divider" aria-hidden="true"/><VisualOutline value={visual}/>
     {screenshotMode && <div className="screenshot-demo-label" aria-label="Dados demonstrativos">DEMONSTRAÇÃO · DADOS FICTÍCIOS</div>}
     {reporting&&<Feedback close={()=>report(false)} notify={setToast}/>}
-    <AppTitlebar onEngineUpdate={engine=>{setEngineFocus({engine});setPage("Motores")}} onModels={ids=>{setCatalogFocus([...ids]);setPage("Modelos")}} downloads={<DownloadsMenu tasks={downloads} onCancel={cancelDownload} onRetry={retryDownload} onClearHistory={()=>setDownloads(tasks=>tasks.filter(task=>task.status==="baixando"))} onModels={()=>setPage("Modelos")}/>} notifications={<LibraryAlerts discovery={discovery && {
+    <AppTitlebar componentCount={shared.count} onEngineUpdate={engine=>{setEngineFocus({engine});setPage("Motores")}} onModels={ids=>{setCatalogFocus([...ids]);setPage("Modelos")}} downloads={<DownloadsMenu tasks={downloads} onCancel={cancelDownload} onRetry={retryDownload} onClearHistory={()=>setDownloads(tasks=>tasks.filter(task=>task.status==="baixando"))} onModels={()=>setPage("Modelos")}/>} notifications={<LibraryAlerts discovery={discovery && {
       count: discovery.preview?.games.length ?? 0, folder: discovery.folder, error: discovery.error,
       review: () => discovery.error ? requestScan(n=>n+1) : setScanFolder({folder:discovery.folder, initial:discovery.preview})
     }} items={alerts} locate={locate} install={launchGame} recheck={async()=>{requestScan(n=>n+1);await recheck()}}/>} onReport={()=>report(true)} visual={visual} page={page} onNavigate={setPage} compact={isSidebarCompact} onAbout={()=>setAboutOpen(true)} health={engineStatuses} version={updater.version} updateVersion={updater.info?.available ? updater.info.latest_version : undefined} onUpdate={() => updater.setOpen(true)} onMinimize={() => { void appWindow?.minimize(); }} onMaximize={() => { void appWindow?.toggleMaximize(); }} onClose={() => { void appWindow?.close(); }} onDrag={() => { void appWindow?.startDragging(); }}/>
@@ -578,7 +580,7 @@ function App({ bootSettings }: { bootSettings?: AppSettings }) {
           <p className="system"><i>›</i>Cada jogo terá sua própria aba com mensagens, traduções e erros.</p>
             <div className="recent-sessions">{games.filter(g=>g.lastLaunch&&g.modelInstalled&&!missingIds.has(g.id)).sort((a,b)=>Date.parse(b.lastLaunch!)-Date.parse(a.lastLaunch!)).slice(0,4).map(g=><button key={g.id} onClick={()=>launchGame(g)} data-tip={"Iniciar "+g.name}>{g.iconData?<img src={g.iconData} alt=""/>:<Play size={16}/>}<span>{g.name}<small>Iniciar · {g.engine}</small></span></button>)}</div></div>
         </section></div>}
-        {page === "Motores" && <EngineManager catalog={engineCatalog} focus={engineFocus} onRepair={e=>installNative(e,false,true)} onChanged={()=>invoke<EngineHealth[]>("engine_health").then(setHealth)} onInstall={requestNative} activeDownload={nativeTask} health={engineStatuses} games={games} running={sessionRunning}/>}
+        {page === "Motores" && <EngineManager shared={shared} catalog={engineCatalog} focus={engineFocus} onRepair={e=>installNative(e,false,true)} onChanged={()=>invoke<EngineHealth[]>("engine_health").then(setHealth)} onInstall={requestNative} activeDownload={nativeTask} health={engineStatuses} games={games} running={sessionRunning}/>}
         {page === "Configurações" && <SettingsPage libraryTools={
           <section className="settings-panel preference-row">
             <div><h2>Limpar biblioteca</h2><p>Remova cadastros sem apagar arquivos, saves ou traduções.</p></div>

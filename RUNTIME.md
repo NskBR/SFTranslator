@@ -18,13 +18,12 @@ Na máquina de build são necessários Windows x64, Python 3.12, Node.js, Rust e
 
 ```powershell
 npm install
-npm run runtimes
-npm run tauri dev
+npm run dev:app
 # Para gerar o instalador e os pacotes separados:
 npm run release
 ```
 
-Em desenvolvimento, `npm run runtimes` prepara os arquivos em `src-tauri/resources/runtimes`. A distribuição usa uma pasta temporária limpa e gera os ZIPs em `release/native`. O build de distribuição confere os pacotes e incorpora o catálogo com os hashes esperados.
+O desenvolvimento e a distribuição usam o catálogo de pacotes em `src-tauri/native.json` e as mesmas pastas por usuário. A preparação da distribuição gera ZIPs em `release/native` e sincroniza o catálogo após verificar os pacotes. O build de distribuição rejeita divergências. Inclua o catálogo atualizado no commit da versão e publique os ZIPs para que os outros computadores possam baixá-los. O comando `npm run runtimes` é opcional e prepara arquivos de trabalho fora do gerenciador.
 
 Após baixar todos os componentes, o diretório local de dados contém a seguinte estrutura.
 

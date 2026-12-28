@@ -260,7 +260,7 @@ impl EngineAdapter for RpgMaker {
         EngineHealth {
             native: None,
             engine: self.name().into(),
-            source_found: cfg!(debug_assertions) || crate::engine_modules::module("rpgmaker").is_some(),
+            source_found: crate::engine_modules::module("rpgmaker").is_some(),
             runtime_found: runtimes.is_some_and(|root| crate::native::folder(root,"argos").join("unity/lt.exe").is_file()),
             model_found: models_present,
             development: false,

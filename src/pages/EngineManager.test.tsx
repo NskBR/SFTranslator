@@ -8,6 +8,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { EngineManager as Manager } from "./EngineManager";
 import { useEngineCatalog } from "../hooks/useEngineCatalog";
@@ -17,6 +18,7 @@ function EngineManager(
   const catalog = useEngineCatalog();
   return <Manager {...props} catalog={catalog} />;
 }
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("./UtilityPages", () => ({ ReportFolder: () => null }));
 vi.mock("../components/ui/AppNotice", () => ({
@@ -49,6 +51,7 @@ const installed = {
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
+  vi.unstubAllGlobals();
 });
 it("keeps offline diagnostics and the integrated version on network failure", async () => {
   vi.mocked(invoke)
@@ -62,11 +65,15 @@ it("keeps offline diagnostics and the integrated version on network failure", as
   expect(screen.queryByText("Baixar módulo")).toBeNull();
 });
 it("blocks changes during sessions and requests a fresh copy on reinstall", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  let finish!: (modules: typeof installed[]) => void;
+  const pending = new Promise<typeof installed[]>((resolve) => { finish = resolve; });
   const api = vi
     .mocked(invoke)
     .mockResolvedValueOnce([local])
     .mockResolvedValueOnce([update])
-    .mockResolvedValue([installed]);
+    .mockResolvedValueOnce([installed])
+    .mockReturnValueOnce(pending);
   const view = render(
     <EngineManager
       focus={{ engine: "Godot" }}
@@ -76,12 +83,19 @@ it("blocks changes during sessions and requests a fresh copy on reinstall", asyn
     />,
   );
   const button = await screen.findByText("Atualizar para 1.0.1");
+  expect(button.closest(".engine-heading .native-controls")).toBeTruthy();
   expect(button.closest("[data-highlighted=true]")).toBeTruthy();
   expect(api).toHaveBeenCalledTimes(2);
   expect(button.hasAttribute("disabled")).toBe(true);
   view.rerender(<EngineManager health={health} games={[]} running={false} />);
   fireEvent.click(button);
+  await screen.findByText("Instalado");
+  expect(screen.queryByText("Reinstalar")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Mais opções de Godot" }));
   fireEvent.click(await screen.findByText("Reinstalar"));
+  expect(screen.getByRole("progressbar", { name: /Reinstalando.*Godot/ })).toBeTruthy();
+  await act(async () => finish([installed]));
+  expect(screen.queryByRole("progressbar")).toBeNull();
   await waitFor(() =>
     expect(api).toHaveBeenLastCalledWith("engine_modules", {
       action: "repair",
@@ -190,7 +204,7 @@ it("shows the engine menu and requires confirmation even when the engine shares 
     expect(showNotice).toHaveBeenCalledWith(
       expect.objectContaining({
         message: expect.stringContaining(
-          "0 B. Mantidos para outros motores — Argos, MiniSBD",
+          "Não há arquivos exclusivos para liberar. Permanecem em Dependências — Argos, MiniSBD",
         ),
       }),
     ),
@@ -254,7 +268,7 @@ it("previews the release before installing and shows the changes lost on rollbac
   fireEvent.click(dialog.querySelector("nav button")!);
   expect(api).toHaveBeenCalledTimes(2);
   fireEvent.click(dialog.querySelector(".primary")!);
-  await screen.findByText("Reinstalar");
+  await screen.findByText("Instalado");
   fireEvent.click(screen.getByText("v1.0.0"));
   expect(screen.getByText("Alterações que deixarão de valer")).toBeTruthy();
   expect(screen.getByText("Preserva o ícone.")).toBeTruthy();
@@ -320,6 +334,51 @@ it("focuses the install action when navigating from a missing engine", async () 
   render(<EngineManager health={[{...health[0], modelFound: false, runtimeFound: false,
     native: {size: 1048576, names: ["Argos"]}}]} focus={{engine: "Godot"}} games={[]} running={false}/>);
   const install = await screen.findByText(/Instalar · 1 MiB/);
+  expect(install.closest(".engine-heading .native-controls")).toBeTruthy();
   expect(install.closest("[data-highlighted=true]")).toBeTruthy();
   expect(document.activeElement).toBe(install);
+});
+
+it("checks dependencies without installing, repairing or removing packages", async () => {
+  const api = vi.mocked(invoke).mockResolvedValue([local]);
+  const item = { id:"argos", name:"Argos + OCR", version:"1.0.0", available:"1.0.1", installed:true,
+    broken:false, users:["Unity","Godot"], size:1024, unpacked:2048, digest:"abc" };
+  render(<EngineManager health={health} games={[]} running={false}
+    shared={{items:[item],count:1,error:"",setItems:vi.fn()}} />);
+  fireEvent.click(screen.getByRole("button",{name:/Dependências/}));
+  expect(screen.getByText("Atualizar")).toBeTruthy();
+  expect(screen.getByLabelText("Remover Argos + OCR").hasAttribute("disabled")).toBe(true);
+  fireEvent.click(await screen.findByRole("button",{name:"Verificar atualizações"}));
+  await screen.findByText("Dependências verificadas.");
+  expect(api.mock.calls.map(([cmd,args])=>[cmd,(args as {action:string}).action])).toEqual([
+    ["engine_modules","list"],["engine_modules","auto"],["engine_modules","refresh"]
+  ]);
+});
+
+it("shows integrity progress, actual download progress and the installed version", async () => {
+  const item = {id:"argos", name:"Argos", version:"1.0.1", available:"1.0.2", installed:true,
+    broken:false, users:["Unity"], size:1024, unpacked:2048, digest:"abc"};
+  let complete!: (items: typeof item[]) => void;
+  let taskId = "";
+  vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+    if (cmd !== "native_components") return [local];
+    taskId = (args as {taskId:string}).taskId;
+    return new Promise<typeof item[]>(resolve => { complete = resolve; });
+  });
+  vi.mocked(listen).mockResolvedValue(vi.fn());
+  render(<EngineManager health={health} games={[]} running={false}
+    shared={{items:[item],count:1,error:"",setItems:vi.fn()}} />);
+  await screen.findByText("Verificar atualizações");
+  fireEvent.click(screen.getByRole("button",{name:/Dependências/}));
+  fireEvent.click(screen.getByLabelText("Verificar Argos"));
+  expect(screen.getByRole("progressbar").hasAttribute("value")).toBe(false);
+  await act(async () => complete([item]));
+  await screen.findByText(/Integridade confirmada/);
+  fireEvent.click(screen.getByText("Atualizar"));
+  await screen.findByText(/Cancelar · 0%/);
+  act(() => vi.mocked(listen).mock.calls[0][1]({event:"native-progress",id:1,payload:{taskId,progress:47}}));
+  expect(screen.getByRole("progressbar").getAttribute("value")).toBe("47");
+  await act(async () => complete([{...item,version:"1.0.2"}]));
+  await screen.findByText(/v1.0.2 pronta para uso/);
+  expect(screen.queryByRole("progressbar")).toBeNull();
 });

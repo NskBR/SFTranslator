@@ -53,7 +53,7 @@ it("opens the engine statuses without dragging the titlebar and navigates to the
  expect(screen.queryByText("Godot")).toBeNull();
  fireEvent.click(button);
  expect(document.querySelectorAll(".engine-status-row .dot")).toHaveLength(5);
- for(const label of ["Pronto para uso","Falha no motor","Modelo não instalado","Instalar motor","Ativar motor"])expect(screen.getByText(label)).toBeTruthy();
+ for(const label of ["Pronto para uso","Falha no motor","Modelo não instalado","Instalar motor","Instalar sem baixar"])expect(screen.getByText(label)).toBeTruthy();
  fireEvent.keyDown(document,{key:"Escape"});
  expect(document.activeElement).toBe(button);
  fireEvent.click(button);

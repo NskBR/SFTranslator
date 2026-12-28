@@ -31,8 +31,14 @@
   gap: 5px;
 }
 .engine-status-list {
+  display: grid;
+  grid-template-columns: 22px minmax(max-content, 1fr) max-content;
+  column-gap: 9px;
   padding: 0 7px 5px;
   border-bottom: 1px solid var(--line);
+}
+.engine-status-list > * {
+  grid-column: 1 / -1;
 }
 .engine-status-list header {
   padding: 8px 0 9px;
@@ -40,7 +46,8 @@
   font-weight: 750;
 }
 .engine-status-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: subgrid;
   align-items: center;
   gap: 9px;
   min-height: 37px;
@@ -61,8 +68,9 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  margin-left: auto;
+  justify-self: stretch;
   padding-left: 14px;
+  white-space: nowrap;
   font-size: 12px;
   color: var(--text-2);
 }
@@ -107,16 +115,18 @@ html[data-tone="light"] .engine-status-row .engine-symbol {
   filter: brightness(0);
 }
 
-.engine-update-badge {
+.titlebar .engine-update-badge {
   display: inline-grid;
   place-items: center;
-  min-width: 17px;
-  height: 17px;
-  padding: 0 4px;
-  border-radius: 999px;
+  min-width: 26px;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 6px;
   font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
   line-height: 1;
-  background: #2563eb;
+  background: #2563db;
   color: white;
 }
 .engine-status-label .dot.update {
@@ -132,12 +142,12 @@ html[data-tone="light"] .engine-status-label:has(.dot.update) {
   outline: 2px solid #4598ff;
   outline-offset: -2px;
 }
-.engine-manager .module-actions button.module-update {
+.engine-manager .native-controls button.module-update {
   background: #2563db;
   color: white;
   border-color: transparent;
 }
-.engine-manager .module-actions button.module-update:hover:enabled {
+.engine-manager .native-controls button.module-update:hover:enabled {
   background: #1d53c1;
 }
 .engine-manager .engine-info dd[data-ready="failed"] {

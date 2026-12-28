@@ -17,7 +17,7 @@ static ROOT: OnceLock<PathBuf> = OnceLock::new();
 pub(crate) static JOB: Mutex<()> = Mutex::new(());
 const BASE:&str="https://raw.githubusercontent.com/NskBR/SFTranslator/refs/heads/codex/sftranslator-tauri/engines/";
 const BUILTIN: &str = include_str!("../../engines/manifest.json");
-const PUBLIC: &str = include_str!("../../engines/catalog.pub");
+pub(crate) const PUBLIC: &str = include_str!("../../engines/catalog.pub");
 const PACKS: [(&str, &str, &[&str]); 5] = [
     (
         "godot",
@@ -60,6 +60,8 @@ struct Catalog {
     modules: Vec<Spec>,
     #[serde(default)]
     changelogs: Value,
+    #[serde(default)]
+    components: Vec<crate::native::components::Release>,
 }
 #[derive(Serialize, Deserialize)]
 struct Pack {
@@ -122,6 +124,7 @@ fn parse(raw: &str) -> Result<Catalog, String> {
     for ((id, _, paths), spec) in PACKS.iter().zip(&catalog.modules) {
         verify(spec, id, paths)?;
     }
+    crate::native::components::validate(&catalog.components)?;
     Ok(catalog)
 }
 fn check(f: &Asset, body: &str) -> Result<(), String> {
@@ -150,7 +153,7 @@ fn verified(pack: &Pack, index: usize) -> Result<(), String> {
     }
     Ok(())
 }
-fn read(path: &Path, max: u64) -> Result<String, String> {
+pub(crate) fn read(path: &Path, max: u64) -> Result<String, String> {
     let mut s = String::new();
     fs::File::open(path)
         .map_err(error)?
@@ -162,7 +165,7 @@ fn read(path: &Path, max: u64) -> Result<String, String> {
     }
     Ok(s)
 }
-fn write(path: &Path, data: &[u8]) -> Result<(), String> {
+pub(crate) fn write(path: &Path, data: &[u8]) -> Result<(), String> {
     fs::create_dir_all(path.parent().unwrap()).map_err(error)?;
     let tmp = path.with_file_name(uuid::Uuid::new_v4().to_string());
     let mut file = fs::File::create_new(&tmp).map_err(error)?;
@@ -234,6 +237,21 @@ fn client() -> Result<reqwest::blocking::Client, String> {
         .build()
         .map_err(error)
 }
+pub(crate) fn bundled_components() -> &'static [crate::native::components::Release] {
+    static ENTRIES: OnceLock<Vec<crate::native::components::Release>> = OnceLock::new();
+    ENTRIES.get_or_init(|| parse(BUILTIN).map(|c| c.components).unwrap_or_default())
+}
+
+pub(crate) fn component_catalog() -> Vec<crate::native::components::Release> {
+    let mut entries = bundled_components().to_vec();
+    if let Some(remote) = cached() {
+        if crate::native::components::check_upgrade(&entries, &remote.components).is_ok() {
+            entries = remote.components;
+        }
+    }
+    entries
+}
+
 fn cached() -> Option<Catalog> {
     parse(&read(&root().ok()?.join("catalog.json"), 65536).ok()?).ok()
 }
@@ -291,7 +309,9 @@ fn refresh(manual: bool) -> Result<bool, String> {
         return Ok(false);
     }
     let new = parse(&text)?;
-    let last = cached().unwrap_or(parse(BUILTIN)?);
+    let builtin = parse(BUILTIN)?;
+    crate::native::components::check_upgrade(&builtin.components, &new.components)?;
+    let last = cached().unwrap_or(builtin);
     for (spec, old) in new.modules.iter().zip(&last.modules) {
         if version(&spec.version)? < version(&old.version)?
             || (spec.version == old.version && spec.signature != old.signature)
@@ -299,6 +319,7 @@ fn refresh(manual: bool) -> Result<bool, String> {
             return Err("O catálogo recebido é anterior ou conflitante.".into());
         }
     }
+    crate::native::components::check_upgrade(&last.components, &new.components)?;
     write(&path, text.as_bytes())?;
     state.etag = tag;
     Ok(true)
@@ -340,7 +361,7 @@ fn status() -> Result<Vec<Value>, String> {
 }
 
 fn separate(engine: &str) -> bool {
-    !cfg!(debug_assertions) && matches!(engine, "Godot" | "RPG Maker")
+    matches!(engine, "Godot" | "RPG Maker")
 }
 
 fn script_index(engine: &str) -> Option<usize> {
@@ -369,7 +390,7 @@ pub(crate) fn script_info(engine: &str) -> Result<(PathBuf, bool), String> {
             .chain(s.previous.iter())
             .any(|p| verified(p, index).is_err()),
     };
-    Ok((path, broken || pending_script(engine).is_some()))
+    Ok((path, broken))
 }
 
 pub(crate) fn ensure_script(engine: &str, repair: bool) -> Result<(), String> {

@@ -16,6 +16,7 @@ use tauri::{AppHandle, Emitter, Manager};
 #[derive(Default)]
 struct Control {
     language: Mutex<crate::language_warning::Detector>,
+    overlay: Arc<Mutex<crate::overlay_keys::Panel>>,
     pid: Mutex<Option<u32>>,
     stop: AtomicBool,
 }
@@ -30,6 +31,15 @@ pub(crate) fn spawn_worker<T: Send + 'static>(
         CURRENT.with(|x| x.replace(id));
         work()
     })
+}
+pub(crate) fn panel(label:&str) -> Option<Arc<Mutex<crate::overlay_keys::Panel>>> {
+    ACTIVE.lock().unwrap().values().find(|s| s.overlay.lock().unwrap().label == label)
+        .map(|s|s.overlay.clone())
+}
+
+fn observe_panel(update:impl FnOnce(&mut crate::overlay_keys::Panel)){
+    let session=CURRENT.with(|id| ACTIVE.lock().unwrap().get(&*id.borrow()).cloned());
+    if let Some(s)=session { update(&mut s.overlay.lock().unwrap()); }
 }
 pub(crate) fn game_is_running() -> bool {
     !ACTIVE.lock().unwrap().is_empty()
@@ -50,10 +60,12 @@ pub(crate) fn session_log(app: &AppHandle, kind: &str, text: impl Into<String>) 
         .or_else(|| text.split_once("TRAD_LATENCY_MS: ").map(|(_, value)| value))
         .and_then(|value| value.trim().parse::<u64>().ok()) {
         let id = CURRENT.with(|x| x.borrow().clone());
+        observe_panel(|p| p.latency=Some(ms));
         if !id.is_empty() { let _ = metrics::record_latency(app, &id, ms); }
         return;
     }
     if let Some(count) = metrics::failed_marker(&text) {
+        observe_panel(|p| p.failed=p.failed.saturating_add(count));
         let id = CURRENT.with(|x| x.borrow().clone());
         if !id.is_empty() {
             if let Err(error) = metrics::record_failed_words(app, &id, count) {
@@ -63,6 +75,7 @@ pub(crate) fn session_log(app: &AppHandle, kind: &str, text: impl Into<String>) 
         return;
     }
     if let Some(words) = metrics::word_marker(&text) {
+        observe_panel(|p| p.words=p.words.saturating_add(words));
         {
             let game_id = CURRENT.with(|x| x.borrow().clone());
             if !game_id.is_empty() {
@@ -78,9 +91,12 @@ pub(crate) fn session_log(app: &AppHandle, kind: &str, text: impl Into<String>) 
     if let Some(original) = crate::language_warning::original(&text) {
         let id = CURRENT.with(|x| x.borrow().clone());
         let session = ACTIVE.lock().unwrap().get(&id).cloned();
-        if session.is_some_and(|s| s.language.lock().unwrap().observe(original)) {
+        if let Some(s) = &session { s.overlay.lock().unwrap().record(original,&text); }
+        if let Some(s) = session.filter(|s| s.language.lock().unwrap().observe(original)) {
+            s.overlay.lock().unwrap().warning=true;
             session_log(app, "system", crate::language_warning::MESSAGE);
-            crate::language_warning::show(app);
+            let pid = *s.pid.lock().unwrap();
+            crate::language_warning::show(app, pid);
         }
     }
     app.emit(
@@ -450,7 +466,11 @@ fn run_game_session(
             None
         }
     };
+    #[cfg(windows)]
+    let shortcuts = crate::overlay_keys::listen(&app, child.id(), control.overlay.clone());
     let code = wait_for_game_exit(&mut child, marker.as_deref(), &app);
+    #[cfg(windows)]
+    drop(shortcuts);
     drop(godot_override);
     if let Some(process) = observer.as_mut() {
         process.kill().ok();
@@ -624,6 +644,7 @@ pub(crate) fn launch_game(
     let game = game.clone();
     save_games(&app, &games)?;
     let control = Arc::new(Control {
+        overlay: Arc::new(Mutex::new(crate::overlay_keys::Panel::new(&game))),
         language: Mutex::new(crate::language_warning::Detector::for_game(&game.source_language, &game.engine)),
         ..Default::default()
     });

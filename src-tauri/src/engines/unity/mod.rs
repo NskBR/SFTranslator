@@ -173,6 +173,7 @@ impl EngineAdapter for Unity {
         let mut config = Command::new(&launcher);
 
         config
+            .env("SFT_UNITY_CACHE", &cache)
             .arg("config")
             .arg(&game.source_language)
             .arg(&game.target_language)
@@ -196,6 +197,9 @@ impl EngineAdapter for Unity {
         crate::unity_compat::set(&mut lines,"Custom","Url",Some(&format!("http://127.0.0.1:{port}/translate")));
         crate::unity_compat::set(&mut lines,"Files","Directory",Some(&cache.to_string_lossy()));
         crate::unity_compat::set(&mut lines,"Files","OutputFile",Some(&output.to_string_lossy()));
+        // Older Argos packages leave XUnity's 200-character default in existing games.
+        crate::unity_compat::set(&mut lines,"Behaviour","MaxCharactersPerTranslation",Some("2500"));
+        crate::unity_compat::set(&mut lines,"Behaviour","IgnoreWhitespaceInDialogue",Some("False"));
         fs::write(ini,lines.join("\r\n")+"\r\n").map_err(|e|e.to_string())?;
         update_integration_record(app, &game.id);
 

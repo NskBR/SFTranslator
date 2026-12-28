@@ -11,9 +11,9 @@ use std::{
 use tauri::AppHandle;
 
 pub(super) struct Godot;
-#[cfg(any(debug_assertions, test))]
+#[cfg(test)]
 const SCRIPT3: &[u8] = include_bytes!("../../../engines/godot/translator3.gd");
-#[cfg(any(debug_assertions, test))]
+#[cfg(test)]
 const SCRIPT: &[u8] = include_bytes!("../../../engines/godot/translator.gd");
 
 fn version(exe: &Path) -> Option<String> {
@@ -59,13 +59,7 @@ fn script_for(exe: &Path) -> Option<&'static str> {
 
 fn active_script(exe: &Path) -> Option<Vec<u8>> {
     let name = script_for(exe)?;
-    if let Some(mut files) = crate::engine_modules::module("godot") {
-        return files.remove(name).map(String::into_bytes);
-    }
-    #[cfg(debug_assertions)]
-    return Some(if name.ends_with("3.gd") { SCRIPT3 } else { SCRIPT }.to_vec());
-    #[cfg(not(debug_assertions))]
-    None
+    crate::engine_modules::module("godot")?.remove(name).map(String::into_bytes)
 }
 
 fn script_path(root: &Path, script: &[u8]) -> PathBuf {
@@ -186,7 +180,7 @@ impl EngineAdapter for Godot {
         EngineHealth {
             native: None,
             engine: self.name().into(),
-            source_found: cfg!(debug_assertions) || crate::engine_modules::module("godot").is_some(),
+            source_found: crate::engine_modules::module("godot").is_some(),
             runtime_found: r.is_some_and(|p| self.runtime_ready(p)),
             model_found: models,
             development: false,

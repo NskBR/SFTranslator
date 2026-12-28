@@ -69,11 +69,13 @@ function Check({
   label,
   ok,
   pending,
+  uninstalled,
   failed,
 }: {
   label: string;
   ok: boolean;
   pending?: boolean;
+  uninstalled?: boolean;
   failed?: boolean;
 }) {
   const Icon = pending ? Download : ok ? CheckCircle2 : CircleAlert;
@@ -85,7 +87,7 @@ function Check({
         {failed
           ? "Falha no modelo"
           : pending
-            ? "Sob demanda"
+            ? uninstalled ? "Desinstalado" : "Sob demanda"
             : ok
               ? "Encontrado"
               : "Não confirmado"}
@@ -155,6 +157,7 @@ export function EngineCard({
           <Check
             label={h.native ? (info?.component ?? "Componentes") : component}
             pending={!!h.native}
+            uninstalled={h.native?.registered === false}
             ok={h.runtimeFound && (!info || h.sourceFound)}
           />
           <Check

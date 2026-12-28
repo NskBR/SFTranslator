@@ -66,9 +66,10 @@ Execute na raiz do repositório:
 
 ```powershell
 bun install
-bun run runtimes
 bun run dev:app
 ```
+
+O modo dev compartilha os motores e os scripts com a versão instalada. Abra **Motores** para baixar, verificar ou reparar os componentes. A primeira execução não exige preparar os runtimes localmente. Reparos e desinstalações afetam as duas versões.
 
 `Dev.bat` também inicia o aplicativo em desenvolvimento. `bun run dev:web` abre somente a interface no navegador. React/CSS recarregam sem novo instalador; mudanças em Rust recompilam o backend. O alvo de compilação fica em `%LOCALAPPDATA%\SFTranslator\build-target`.
 

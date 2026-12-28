@@ -1,3 +1,4 @@
+import { OverlayKeys } from "../components/OverlayKeys";
 import { UiSelect } from "../components/LanguageControls";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Debug } from "../components/Feedback";
@@ -169,6 +170,7 @@ export function SettingsPage({
             </section>
             {translation ? (
               <>
+                <OverlayKeys value={settings.overlayKeys} onChange={overlayKeys => onChange({...settings, overlayKeys})} />
                 <div className="route-example">
                   Japonês <ArrowRight size={15} /> Inglês{" "}
                   <ArrowRight size={15} /> Português

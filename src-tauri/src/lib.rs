@@ -7,6 +7,7 @@ mod native;
 mod models;
 mod metrics;
 mod language_warning;
+mod overlay_keys;
 mod session;
 mod library;
 mod cache_admin;
@@ -140,6 +141,8 @@ fn default_flow_mode() -> String { "direct".into() }
 #[serde(rename_all = "camelCase")]
 struct AppSettings {
     #[serde(default)]
+    overlay_keys: overlay_keys::Bindings,
+    #[serde(default)]
     enable_experimental_chained_flow: bool,
     #[serde(default)]
     enable_tray_mode: bool,
@@ -160,7 +163,7 @@ fn default_theme() -> String { "amber".into() }
 
 impl Default for AppSettings {
     fn default() -> Self {
-        Self { enable_experimental_chained_flow: false, enable_tray_mode: false, auto_scan_folder: None, auto_scan_enabled: false, auto_scan_seconds: default_scan_seconds(), theme: default_theme(), appearance: ThemePreferences::default() }
+        Self { overlay_keys: Default::default(), enable_experimental_chained_flow: false, enable_tray_mode: false, auto_scan_folder: None, auto_scan_enabled: false, auto_scan_seconds: default_scan_seconds(), theme: default_theme(), appearance: ThemePreferences::default() }
     }
 }
 
@@ -639,6 +642,7 @@ fn update_settings(app: AppHandle, settings: AppSettings) -> Result<AppSettings,
     if palettes.get(settings.theme.as_str()).is_none() {
         return Err("Tema desconhecido.".into());
     }
+    overlay_keys::validate(&settings.overlay_keys)?;
     validate_appearance(&settings.appearance)?;
     set_tray_visible(&app, settings.enable_tray_mode)?;
     save_settings(&app, &settings)?;
@@ -740,9 +744,6 @@ fn clear_game_cache(app: AppHandle, game_id: String) -> Result<(), String> {
 }
 
 fn runtime_directory(app: &AppHandle) -> Result<PathBuf, String> {
-    if cfg!(debug_assertions) {
-        return Ok(Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/runtimes"));
-    }
     Ok(app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("native-v1"))
 }
 
@@ -808,6 +809,10 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if let Some(panel) = window.label().starts_with("overlay-").then(|| session::panel(window.label())).flatten() {
+                    api.prevent_close();
+                    panel.lock().unwrap().open=false;
+                }
                 if window.label() == "main" && load_settings(window.app_handle()).map(|settings| settings.enable_tray_mode).unwrap_or(false) {
                     api.prevent_close();
                     let _ = window.hide();
@@ -842,6 +847,7 @@ pub fn run() {
             open_game_cache,
             open_game_folder,
             clear_game_cache,
+            overlay_keys::overlay_data,
             get_settings,
             update_settings,
             themes::theme_images::import_theme_image,
@@ -865,6 +871,7 @@ pub fn run() {
             engine_health,
             engine_modules::engine_modules,
             native::install_native,
+            native::components::native_components,
             native::maintenance::engine_maintenance,
             native::cancel_native,
             models::list_models,

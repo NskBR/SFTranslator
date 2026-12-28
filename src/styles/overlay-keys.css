@@ -1,0 +1,51 @@
+.preferences .overlay-keys {
+  display: block;
+  padding: 12px 14px;
+}
+.overlay-keys header {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.overlay-keys header > svg {
+  color: var(--ember);
+}
+.overlay-keys header h2 {
+  margin: 0;
+  font-size: 15px;
+}
+.overlay-keys header button {
+  margin-left: auto;
+}
+.overlay-keys > p {
+  margin: 6px 0 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+.overlay-key-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 365px), 1fr));
+  gap: 6px;
+}
+.overlay-key-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 148px;
+  gap: 10px;
+  background: color-mix(in srgb, var(--bg) 58%, transparent);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+}
+.overlay-key-row strong {
+  font-size: 13px;
+}
+.overlay-key-row small {
+  display: block;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-2);
+}
+.overlay-key-row button {
+  font-variant-numeric: tabular-nums;
+}

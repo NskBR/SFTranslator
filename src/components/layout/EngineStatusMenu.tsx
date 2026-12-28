@@ -6,7 +6,7 @@ import "../../styles/engine-status.css";
 
 function status(item: EngineHealth): [string, string, "models"?] {
   if (item.native)
-    return ["warn", item.native.size ? "Instalar motor" : "Ativar motor"];
+    return ["warn", item.native.size ? "Instalar motor" : "Instalar sem baixar"];
   if (!item.sourceFound || !item.runtimeFound)
     return ["missing", "Falha no motor"];
   if (item.modelError) return ["missing", "Falha no modelo", "models"];
@@ -19,16 +19,18 @@ function status(item: EngineHealth): [string, string, "models"?] {
 
 export function EngineStatusMenu({
   health,
+  componentCount = 0,
   onManage,
   onUpdate,
   onModels,
 }: {
   health: EngineHealth[];
+  componentCount?: number;
   onManage: () => void;
   onUpdate?: (engine: string) => void;
   onModels: (ids: string[]) => void;
 }) {
-  const count = health.filter((item) => item.updateVersion).length;
+  const count = componentCount + health.filter((item) => item.updateVersion && item.native?.registered !== false).length;
   return (
     <LibraryPopover
       label="Status dos motores"
@@ -58,6 +60,10 @@ export function EngineStatusMenu({
         <>
           <div className="engine-status-list">
             <header>Status dos motores</header>
+            {componentCount > 0 && <button className="engine-status-row" onClick={() => {
+              close();
+              onUpdate?.("components");
+            }}><Cpu size={17}/><span>Dependências</span><span className="engine-status-label"><i className="dot update"/>{componentCount} {componentCount === 1 ? "atualização" : "atualizações"}</span></button>}
             {!health.length && <p role="status">Consultando motores…</p>}
             {health.map((item) => {
               const [tone, label, target] = status(item);

@@ -29,6 +29,14 @@ import "./styles/rgb.css";
 
 async function start() {
   const inTauri = "__TAURI_INTERNALS__" in window;
+  if(inTauri && getCurrentWindow().label.startsWith("overlay-")){
+    document.documentElement.classList.add("game-overlay");
+    const {GameOverlay}=await import("./components/GameOverlay");
+    try { await applyTheme(await invoke<AppSettings>("get_settings")); }
+    catch (error) { console.error("Tema da sobreposição indisponível",error); }
+    ReactDOM.createRoot(document.getElementById("root")!).render(<GameOverlay/>);
+    return;
+  }
   let bootSettings: AppSettings | undefined;
   if (inTauri) {
     try {

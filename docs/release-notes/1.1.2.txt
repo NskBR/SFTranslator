@@ -1,0 +1,13 @@
+SFTranslator 1.1.2
+
+Adições
+- Dependências — Confira, atualize e repare os componentes compartilhados no Gerenciador de motores. Argos, MiniSBD, o servidor Ren’Py e UE4SS podem receber atualizações separadas do aplicativo.
+- Sobreposição no jogo — Pressione F8 para abrir o menu, ajustar a opacidade e reposicionar os painéis de sessão e traduções recentes. Os atalhos podem ser alterados nas configurações.
+
+Melhorias
+- Gerenciador de motores — O cartão mostra o estado da instalação. Reinstalar fica no menu de três pontos. Acompanhe o progresso das operações e veja o percentual dos downloads.
+- Armazenamento — Desinstalar um motor preserva os componentes compartilhados. A aba Dependências mostra quais motores ainda usam cada pacote, incluindo Godot e RPG Maker.
+
+Correções
+- Unity — O Argos 1.0.2 preserva linhas, atalhos e quantidades em painéis de até 2.500 caracteres. Se já usa o Argos, confira a atualização na aba Dependências antes de iniciar o jogo.
+- Aviso de idioma — A detecção exige mais evidências antes de avisar. O aviso aparece no canto superior direito para não cobrir o centro do jogo.

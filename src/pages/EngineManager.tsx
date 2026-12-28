@@ -1,3 +1,4 @@
+import { SharedComponents, type SharedState } from "../components/SharedComponents";
 import { useEffect, useState } from "react";
 
 import {
@@ -31,6 +32,7 @@ const size = (n: number) =>
   (n / 1024).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " KB";
 export function EngineManager({
   catalog,
+  shared,
   focus,
   health,
   onRepair,
@@ -41,6 +43,7 @@ export function EngineManager({
   running,
 }: {
   catalog: EngineCatalog;
+  shared?: SharedState;
   focus?: { engine: string };
   health: EngineHealth[];
   onRepair?: (engine: string) => Promise<boolean>;
@@ -51,31 +54,42 @@ export function EngineManager({
   running: boolean;
 }) {
   const { modules, setModules, busy, setBusy, error, fail } = catalog;
+  const [components, setComponents] = useState(focus?.engine === "components");
+  useEffect(() => { if (focus) setComponents(focus.engine === "components"); }, [focus]);
   const [history, setHistory] = useState<{ id: string; rollback: boolean }>();
   const selected = modules.find((m) => m.id === history?.id);
   const [message, notify] = useState("");
+  const [operation, setOperation] = useState("");
+  const pending = activeDownload
+    ? activeDownload.name + " · " + activeDownload.detail
+    : busy === "auto" || busy === "refresh"
+      ? "Consultando atualizações…"
+      : busy === "dependency" ? message : busy ? operation : "";
+  const [dependencyProgress, reportProgress] = useState<number>();
+  const progress = activeDownload?.progress ?? dependencyProgress;
+  const percent = progress && progress < 99 ? progress : undefined;
   useEffect(() => {
-    if (!focus) return;
+    if (!focus || components) return;
     const card = document.querySelector<HTMLElement>(
       ".engine-manager [data-highlighted=true]",
     );
     if (!card) return;
     card.scrollIntoView?.({ block: "nearest" });
     (
-      card.querySelector<HTMLElement>(".native-controls button:not(:disabled), .module-update:not(:disabled)") ?? card
+      card.querySelector<HTMLElement>(
+        ".native-controls button:not(:disabled), .module-update:not(:disabled)",
+      ) ?? card
     ).focus({ preventScroll: true });
-  }, [focus]);
+  }, [focus, components]);
   async function maintenance(
     engine: string,
     action: Parameters<typeof maintain>[1],
   ) {
+    if (busy || activeDownload) return;
+    setOperation(({verify: "Verificando integridade", repair: "Reparando", space: "Calculando espaço", remove: "Preparando desinstalação"})[action] + " · " + engine);
     setBusy("maintenance");
     fail("");
-    notify(
-      action === "verify" || action === "repair"
-        ? "Conferindo arquivos de " + engine + "…"
-        : "Calculando espaço de " + engine + "…",
-    );
+    notify("");
     try {
       const changed = await maintain(
         engine,
@@ -116,6 +130,11 @@ export function EngineManager({
       }))
     )
       return;
+    const verb = action === "repair" ? (m?.broken ? "Reparando" : "Reinstalando")
+      : action === "remove" ? "Restaurando versão integrada"
+      : action === "rollback" ? "Restaurando versão anterior"
+      : m?.update ? "Atualizando" : "Instalando";
+    setOperation(m ? verb + " · " + m.engine : "");
     setBusy(m?.id ?? "refresh");
     fail("");
     notify("");
@@ -128,7 +147,7 @@ export function EngineManager({
               " · versão " +
               result.find((r) => r.id === m.id)?.version +
               " pronta para a próxima partida."
-          : "Catálogo verificado.",
+          : components ? "Dependências verificadas." : "Catálogo verificado.",
       );
     } catch (e) {
       fail(
@@ -144,14 +163,20 @@ export function EngineManager({
     <div className="page diagnostics-page engine-manager">
       <header className="page-heading">
         <div>
-          <h1>Gerenciador de motores</h1>
+          <div className="manager-switch">
+            <button disabled={busy === "dependency"} aria-pressed={!components} onClick={() => setComponents(false)}>Motores</button>
+            <button aria-pressed={components} onClick={() => setComponents(true)}>Dependências
+              {!!shared?.count && <b>{shared.count}</b>}
+            </button>
+          </div>
           <div className="engine-message" role={error ? "alert" : "status"}>
-            <ShieldCheck size={16} />
-            {error ||
+            {!pending && <ShieldCheck size={16} />}
+            {pending && <progress className="engine-progress" aria-label={pending} max={100} value={percent} />}
+            {pending || error ||
               message ||
               (running
                 ? "Encerre as sessões para alterar os módulos."
-                : modules.some((m) => m.update)
+                : shared?.count || modules.some((m) => m.update)
                   ? "Há atualizações disponíveis. Escolha os módulos para instalar."
                   : modules.some((m) => m.required)
                     ? "Há módulos que exigem uma versão mais recente do aplicativo."
@@ -163,7 +188,8 @@ export function EngineManager({
         <ReportFolder />
         <button
           className="primary"
-          disabled={!!busy}
+          data-tip={components ? "Consultar novas versões das dependências" : "Consultar novas versões dos motores"}
+          disabled={!!busy || !!activeDownload}
           onClick={() => run("refresh")}
         >
           <RefreshCw size={15} />
@@ -172,13 +198,15 @@ export function EngineManager({
             : "Verificar atualizações"}
         </button>
       </header>
-      <section className="diagnostic-grid">
+      {components && shared ? <SharedComponents state={shared} reportProgress={reportProgress} blocked={running || !!busy || !!activeDownload} setBusy={setBusy}
+        changed={onChanged} notify={notify} fail={fail}/> : <section className="diagnostic-grid">
         {health.map((h) => {
           const m = modules.find((r) => r.engine === h.engine);
           const n = games.filter((g) => g.engine === h.engine).length;
           const lock = running || !!busy || !!activeDownload;
           const download =
-            !(m?.separate && h.native) && m?.available &&
+            !h.native &&
+            m?.available &&
             !m.required &&
             (m.installed || m.broken || m.update);
           return (
@@ -191,25 +219,57 @@ export function EngineManager({
                 .join(" · ")}
               menu={
                 <>
-                  {h.native && (
-                    <div className="native-controls">
+                  <div className="native-controls">
+                    {h.native && (
                       <button
-                        className="primary"
-                        disabled={!!activeDownload}
+                        className="module-install"
+                        data-tip={h.native.size ? h.native.names.join(" + ") : "Reutiliza os pacotes compartilhados · sem download"}
+                        disabled={
+                          !!activeDownload || (!!busy && busy !== "auto")
+                        }
                         onClick={() => onInstall?.(h.engine)}
                       >
                         <Download size={14} />
                         {activeDownload?.modelId === "native/" + h.engine
                           ? activeDownload.progress + "%"
                           : !h.native.size
-                            ? "Ativar"
+                            ? "Instalar"
                             : "Instalar · " +
-                              (h.native.size < 1048576 ? size(h.native.size) :
-                               (h.native.size / 1048576).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " MiB")}
+                              (h.native.size < 1048576
+                                ? size(h.native.size)
+                                : (h.native.size / 1048576).toLocaleString(
+                                    "pt-BR",
+                                    { maximumFractionDigits: 1 },
+                                  ) + " MiB")}
                       </button>
-                    </div>
-                  )}
+                    )}
+                    {!h.native && m?.installed && !m.update && !m.broken ? (
+                      <span className="module-installed"><ShieldCheck size={14} />Instalado</span>
+                    ) : m && download && (
+                      <button
+                        className={
+                          m.update ? "module-update" : "module-install"
+                        }
+                        disabled={lock}
+                        onClick={() => run(m.broken ? "repair" : "install", m)}
+                        data-tip={
+                          description[m.id] + " · " + size(m.bytes ?? 0)
+                        }
+                      >
+                        <Download size={14} />
+                        {busy === m.id
+                          ? m.broken ? "Reparando…" : m.update ? "Atualizando…" : "Instalando…"
+                          : m.update
+                            ? "Atualizar para " + m.available
+                            : m.broken
+                              ? "Reparar"
+                              : "Baixar módulo"}
+                      </button>
+                    )}
+                  </div>
                   <EngineMenu
+                    reinstall={m && download && m.installed && !m.broken && !m.update
+                      ? () => run("repair", m) : undefined}
                     history={
                       m
                         ? () => setHistory({ id: m.id, rollback: false })
@@ -226,14 +286,21 @@ export function EngineManager({
               {m && (
                 <div className="module-controls">
                   <div className="module-version" data-tip={description[m.id]}>
+                    {h.native?.registered === false ? <span>{h.native.size ? "Instalação pendente" : "Sem download adicional"}</span> : <>
                     <strong>v{m.version}</strong>
-                    <span>{m.installed ? "Local" : m.separate ? "Sob demanda" : "Integrada"}</span>
-                    <span>{size(m.size)}</span>
+                    <span>
+                      {m.installed
+                        ? "Local"
+                        : m.separate
+                          ? "Sob demanda"
+                          : "Integrada"}
+                    </span>
+                    <span>{size(m.size)}</span></>}
                     <span>
                       {n} {n === 1 ? "jogo" : "jogos"}
                     </span>
                   </div>
-                  {m.update && !m.required && (
+                  {m.update && !m.required && h.native?.registered !== false && (
                     <button
                       className="module-notes"
                       onClick={() => setHistory({ id: m.id, rollback: false })}
@@ -243,7 +310,9 @@ export function EngineManager({
                   )}
                   {m.broken && (
                     <small role="alert">
-                      Módulo inválido. Versão integrada ativa.
+                      {m.separate
+                        ? "Módulo inválido. Repare o motor."
+                        : "Módulo inválido. Versão integrada ativa."}
                     </small>
                   )}
                   {m.required && (
@@ -251,39 +320,9 @@ export function EngineManager({
                       v{m.available} requer SFTranslator {m.required}.
                     </small>
                   )}
-                  {(download || m.previous || m.installed || m.broken) && (
+                  {(m.previous ||
+                    (!m.separate && (m.installed || m.broken))) && (
                     <div className="module-actions">
-                      {download && (
-                        <button
-                          className={
-                            m.update ? "primary module-update" : "secondary"
-                          }
-                          disabled={lock}
-                          onClick={() =>
-                            run(
-                              m.broken || (m.installed && !m.update)
-                                ? "repair"
-                                : "install",
-                              m,
-                            )
-                          }
-                          data-tip={
-                            description[m.id] + " · " + size(m.bytes ?? 0)
-                          }
-                        >
-                          <Download size={14} />
-                          {busy === m.id
-                            ? "Verificando…"
-                            : m.update
-                              ? "Atualizar para " + m.available
-                              : m.broken
-                                ? "Reparar"
-                                : m.installed
-                                  ? "Reinstalar"
-                                  : "Baixar módulo"}
-                        </button>
-                      )}
-
                       {m.previous && (
                         <button
                           className="secondary"
@@ -314,7 +353,7 @@ export function EngineManager({
             </EngineCard>
           );
         })}
-      </section>
+      </section>}
       {selected && history && (
         <EngineHistory
           m={selected}

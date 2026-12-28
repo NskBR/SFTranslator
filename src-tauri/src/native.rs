@@ -1,5 +1,6 @@
-//! Content-addressed Windows runtimes. Hashes and sizes come from the desktop
-//! executable, never from a URL, the webview, or a mutable remote catalog.
+//! Content-addressed Windows runtimes. Only the bundled catalog and verified
+//! component signatures may supply package metadata. The download host is fixed.
+pub(crate) mod components;
 pub(crate) mod maintenance;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -14,17 +15,14 @@ use std::{
 use tauri::{AppHandle, Emitter};
 
 const HOST: &str = "https://sftranslator-updates.nskbr.workers.dev/sftranslator/desktop/native";
-#[cfg(not(debug_assertions))]
-const INDEX: &str = include_str!("../../release/native/native.json");
-#[cfg(debug_assertions)]
-const INDEX: &str = r#"{"packages":{}}"#;
+const INDEX: &str = include_str!("../native.json");
 static TASK: Mutex<Option<(String, bool)>> = Mutex::new(None);
 #[derive(Deserialize)]
 struct Catalog {
     packages: HashMap<String, Package>,
 }
-#[derive(Deserialize)]
-struct Package {
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+pub(crate) struct Package {
     sha256: String,
     tree: String,
     size: u64,
@@ -33,6 +31,7 @@ struct Package {
 }
 #[derive(Serialize)]
 pub struct Missing {
+    registered: bool,
     names: Vec<&'static str>,
     size: u64,
 }
@@ -58,9 +57,7 @@ fn title(id: &str) -> &'static str {
     }
 }
 pub fn folder(root: &Path, id: &str) -> PathBuf {
-    packages()
-        .get(id)
-        .map_or_else(|| root.to_owned(), |p| root.join(&p.sha256))
+    root.join(components::current(root, id).package.sha256)
 }
 fn complete(path: &Path, id: &str) -> bool {
     let required: &[&str] = match id {
@@ -94,24 +91,22 @@ fn ready(root: &Path, id: &str, p: &Package) -> bool {
 }
 pub fn missing(root: &Path, engine: &str) -> Result<Option<Missing>, String> {
     let mut result = Missing {
+        registered: maintenance::registration(root, engine).is_file(),
         size: 0,
         names: vec![],
     };
     for &id in dependencies(engine)? {
-        if let Some(p) = packages().get(id) {
-            if !ready(root, id, p) {
-                result.size += p.size;
-                result.names.push(title(id));
-            }
+        let p = components::for_install(root, id).package;
+        if !ready(root, id, &p) {
+            result.size += p.size;
+            result.names.push(title(id));
         }
     }
     if let Some(bytes) = crate::engine_modules::pending_script(engine) {
         result.size += bytes;
         result.names.push(if engine == "Godot" { "Scripts Godot" } else { "Plugin RPG Maker" });
     }
-    Ok((result.size > 0
-        || (!packages().is_empty() && !maintenance::registration(root, engine).is_file()))
-    .then_some(result))
+    Ok((result.size > 0 || !result.registered).then_some(result))
 }
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
@@ -164,16 +159,14 @@ fn extract(file: File, stage: &Path, id: &str, p: &Package) -> Result<(), String
 fn fetch(
     app: &AppHandle,
     root: &Path,
-    engine: &str,
+    requested: &[(&str, Package)],
     task_id: &str,
     repair: bool,
 ) -> Result<(), String> {
     let mut pending = Vec::new();
     let mut total = 0;
-    for &id in dependencies(engine)? {
-        let Some(p) = packages().get(id) else {
-            continue;
-        };
+    for (id, p) in requested {
+        let id = *id;
         if !ready(root, id, p)
             || (repair && maintenance::inventory(&root.join(&p.sha256), true)?.1 != p.tree)
         {
@@ -301,9 +294,15 @@ pub async fn install_native(
             if repair && crate::session::game_is_running() {
                 return Err("Encerre as sessões antes de reparar.".into());
             }
-            fetch(&app, &root, &engine, &task_id, repair)?;
+            let releases: Vec<_> = dependencies(&engine)?.iter()
+                .map(|&id| (id, if repair { components::current(&root,id) } else { components::for_install(&root,id) })).collect();
+            let requested: Vec<_> = releases.iter().map(|(id,r)| (*id,r.package.clone())).collect();
+            fetch(&app, &root, &requested, &task_id, repair)?;
             if cancelled() {
                 return Ok(());
+            }
+            for (_, release) in &releases {
+                components::activate(&root,release)?;
             }
             if repair || crate::engine_modules::pending_script(&engine).is_some() {
                 let _job = crate::engine_modules::JOB
@@ -311,10 +310,8 @@ pub async fn install_native(
                     .map_err(|_| "Aguarde a operação em andamento.")?;
                 crate::engine_modules::ensure_script(&engine, repair)?;
             }
-            if !packages().is_empty() {
-                fs::create_dir_all(root.join("registered")).map_err(err)?;
-                fs::write(maintenance::registration(&root, &engine), b"").map_err(err)?;
-            }
+            fs::create_dir_all(root.join("registered")).map_err(err)?;
+            fs::write(maintenance::registration(&root, &engine), b"").map_err(err)?;
             Ok(())
         })();
         let stopped = TASK.lock().unwrap().take().is_some_and(|(_, stop)| stop);
@@ -343,6 +340,27 @@ mod tests {
         assert_eq!(dependencies("Ren'Py").unwrap(), ["minisbd", "renpy"]);
         assert!(dependencies("other").is_err());
     }
+    #[test]
+    fn clean_install_counts_selected_packages_and_reuses_ready_dependencies() {
+        let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        // Count the same releases a new installation will download, including signed updates.
+        let argos = components::for_install(&root, "argos").package;
+        let sbd = components::for_install(&root, "minisbd").package;
+        let pending = missing(&root, "Unity").unwrap().unwrap();
+        assert_eq!(pending.size, argos.size + sbd.size);
+        let dir = folder(&root, "minisbd");
+        assert_eq!(dir, root.join(&sbd.sha256));
+        fs::create_dir_all(dir.join("minisbd")).unwrap();
+        fs::write(dir.join("minisbd/en.onnx"), b"test").unwrap();
+        fs::write(dir.join(".ready"), sbd.sha256.as_bytes()).unwrap();
+        assert_eq!(missing(&root, "Unity").unwrap().unwrap().size, argos.size);
+        assert_eq!(
+            missing(&root, "Unreal").unwrap().unwrap().size,
+            argos.size + components::for_install(&root, "ue4ss").package.size
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn activation_needs_valid_layout_and_marker() {
         let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());

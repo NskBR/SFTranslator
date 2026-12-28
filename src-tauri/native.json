@@ -1,0 +1,33 @@
+{
+  "version": "1.1.2",
+  "packages": {
+    "argos": {
+      "sha256": "f782eb4a29f879c98553dbd485e1f87d4c8727c696874b29eb32f1b27bf40b38",
+      "tree": "38a2b704fb4f3f79aa292baea6a6a2cc72048c56b3d867bbe70c3a5ada8bb229",
+      "size": 78719053,
+      "unpacked": 214700381,
+      "files": 1812
+    },
+    "renpy": {
+      "sha256": "0746d3d6dde75b3d6515f398436818122d1b44164cd3ed103d2293cf5cc8624a",
+      "tree": "fbe8f71c481a47c09ba34ed8b10440a1d2205623fd437f379a93e5d939dbaf75",
+      "size": 110421606,
+      "unpacked": 285046213,
+      "files": 3301
+    },
+    "minisbd": {
+      "sha256": "878d9ab88ae138844e34c1fd87208c59992195ce9f6ef07b7e6e3b7281b99d06",
+      "tree": "f328ff18c8488c17ddf98f7bf17aaf1f637bfb4d10d79ede8db098ade420510a",
+      "size": 13140204,
+      "unpacked": 18202185,
+      "files": 82
+    },
+    "ue4ss": {
+      "sha256": "c25bb922fce450e93c5d096fc3fca46d11a020fab6eb46487434a16431184cba",
+      "tree": "361cff102e101338f2b128f4dea1ed7730c0ec22ceebc6d76986547dbde87e67",
+      "size": 26371172,
+      "unpacked": 63486838,
+      "files": 24
+    }
+  }
+}

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import {
   History,
+  RotateCcw,
   Ellipsis,
   HardDrive,
   ShieldCheck,
@@ -15,10 +16,10 @@ type Report = {
   shared: number;
   script: number;
   retained: string[];
+  owners?: string[];
   issues: string[];
   scriptBroken: boolean;
   download: number;
-  development: boolean;
   installed: boolean;
 };
 const actions = [
@@ -50,14 +51,14 @@ export async function maintain(
   });
   const free = r.exclusive + r.script;
   const retained = r.retained.length
-    ? " Mantidos para outros motores — " +
+    ? " Permanecem em Dependências" + (r.owners?.length ? " (em uso por " + r.owners.join(", ") + ")" : "") + " — " +
       r.retained.join(", ") +
       " (" +
       size(r.shared) +
       ")."
     : "";
-  const scope = r.development
-    ? " Em desenvolvimento, os arquivos de trabalho ficam fora da manutenção."
+  const scope = import.meta.env.DEV
+    ? " O modo dev compartilha os motores com a versão instalada."
     : "";
   const inform = (title: string, message: string, detail?: string) =>
     showNotice({
@@ -92,7 +93,7 @@ export async function maintain(
       !(await showNotice({
         kind: "delete",
         title: "Desinstalar " + engine + "?",
-        message: "Espaço estimado a liberar · " + size(free) + "." + retained,
+        message: (free ? "Espaço estimado a liberar · " + size(free) + "." : "O cadastro do motor será removido. Não há arquivos exclusivos para liberar.") + retained,
         detail:
           "Remove os pacotes exclusivos e as versões locais dos scripts. Jogos, modelos e traduções serão preservados." +
           scope,
@@ -104,7 +105,7 @@ export async function maintain(
     return true;
   }
   const issues = [...r.issues, ...(r.scriptBroken ? ["Scripts locais"] : [])];
-  if (!r.installed && !r.development && !r.scriptBroken) {
+  if (!r.installed && !r.scriptBroken) {
     await inform(
       "Componentes",
       "Ative ou instale o motor antes de verificar os componentes nativos.",
@@ -149,7 +150,9 @@ export function EngineMenu({
   running,
   run,
   history,
+  reinstall,
 }: {
+  reinstall?: () => void;
   history?: () => void;
   engine: string;
   busy: boolean;
@@ -172,6 +175,12 @@ export function EngineMenu({
             >
               <History size={16} />
               Histórico de versões
+            </button>
+          )}
+          {reinstall && (
+            <button disabled={busy || running} onClick={() => { close(); reinstall(); }}>
+              <RotateCcw size={16} />
+              Reinstalar
             </button>
           )}
           {actions.map(([action, label, Icon]) => (

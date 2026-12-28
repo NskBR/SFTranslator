@@ -26,6 +26,7 @@ export interface Game {
 export interface AppSettings {
   enableExperimentalChainedFlow: boolean;
   enableTrayMode: boolean;
+  overlayKeys?: Record<string, string>;
   autoScanFolder?: string | null;
   autoScanEnabled?: boolean;
   autoScanSeconds?: number;
@@ -56,7 +57,7 @@ export interface EngineHealth {
   updateVersion?:string;
   missingModels?: string[];
   modelError?: boolean;
-  native?: { names: string[]; size: number } | null;
+  native?: { registered?: boolean; names: string[]; size: number } | null;
   engine: string;
   sourceFound: boolean;
   runtimeFound: boolean;

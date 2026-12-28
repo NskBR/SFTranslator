@@ -1,0 +1,277 @@
+html.game-overlay,
+html.game-overlay body,
+html.game-overlay #root {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  background: transparent !important;
+  border: none;
+  border-radius: 0;
+}
+.game-overlay :is(.sft-menu, .sft-hud) {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  border-radius: 16px;
+  overflow: hidden;
+  background: color-mix(
+    in srgb,
+    var(--bg) var(--sft-opacity, 97%),
+    transparent
+  );
+  color: var(--text);
+  font:
+    600 13px/1.4 var(--theme-font, "Segoe UI"),
+    sans-serif;
+  box-shadow: inset 0 0 0 1px
+    color-mix(
+      in srgb,
+      var(--text) calc(var(--sft-opacity, 97%) * 0.13),
+      transparent
+    );
+}
+.game-overlay .sft-menu {
+  padding: 16px;
+  gap: 12px;
+}
+.sft-menu :is(header, nav, button, footer, h3),
+.sft-hud div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.sft-menu header img {
+  width: 36px;
+  height: 36px;
+}
+.sft-menu header > div,
+.sft-menu button > span,
+.sft-menu footer span {
+  flex: 1;
+  min-width: 0;
+}
+.sft-menu header strong {
+  font-size: 17px;
+  letter-spacing: -0.4px;
+}
+.sft-menu small,
+.sft-menu p,
+.sft-menu footer {
+  display: block;
+  color: var(--text-2);
+  font-size: 12px;
+  margin: 0;
+}
+.sft-menu header small,
+.sft-menu .sft-option small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sft-menu button {
+  justify-content: center;
+  color: var(--text-2);
+  padding: 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+}
+.sft-menu button:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+.sft-menu nav {
+  gap: 4px;
+  padding: 4px;
+  background: color-mix(in srgb, black 18%, var(--panel));
+  border-radius: 12px;
+}
+.sft-menu nav button {
+  flex: 1;
+}
+.sft-menu nav [aria-pressed="true"] {
+  background: color-mix(in srgb, var(--ember) 18%, transparent);
+  color: var(--text);
+  box-shadow: inset 0 -2px var(--ember);
+}
+.sft-menu nav [aria-pressed="true"] svg,
+.sft-menu .sft-option svg,
+.sft-hud svg {
+  color: var(--ember);
+}
+.sft-menu main {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.sft-menu h3 {
+  margin: 0 0 3px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.sft-menu .sft-option,
+.sft-menu article {
+  padding: 12px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  border-radius: 10px;
+  gap: 12px;
+  flex: none;
+  overflow-wrap: anywhere;
+}
+.sft-menu .sft-option:hover {
+  background: color-mix(in srgb, var(--text) 6%, var(--surface));
+}
+.sft-menu .sft-option i {
+  width: 36px;
+  height: 20px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 23%, transparent);
+}
+.sft-menu .sft-option i::before {
+  content: "";
+  display: block;
+  border-radius: 50%;
+  background: white;
+  width: 14px;
+  height: 14px;
+  margin: 3px;
+}
+.sft-menu .sft-option[aria-checked="true"] i {
+  background: var(--ember);
+}
+.sft-menu .sft-option[aria-checked="true"] i::before {
+  transform: translateX(16px);
+}
+.sft-menu p[role="alert"] {
+  padding: 8px;
+  background: color-mix(in srgb, #f59e0b 14%, transparent);
+  border-radius: 8px;
+  color: var(--text);
+}
+.sft-menu footer {
+  display: flex;
+  gap: 6px;
+  font-size: 11px;
+}
+.sft-menu kbd {
+  background: var(--panel);
+  padding: 3px 7px;
+  border-radius: 5px;
+  font: inherit;
+  color: var(--text);
+}
+
+.sft-plane {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.sft-plane[data-editing="true"] {
+  pointer-events: auto;
+}
+.sft-float {
+  position: absolute;
+  max-width: 100%;
+  max-height: 100%;
+  width: min(352px, 100vw);
+}
+.sft-float-menu {
+  width: min(462px, 100vw);
+  height: min(420px, 100vh);
+  z-index: 2;
+}
+.sft-plane[data-editing="true"] :is(.sft-hud, .sft-menu header) {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.sft-plane[data-editing="true"] :is(.sft-hud, .sft-menu header):active {
+  cursor: grabbing;
+}
+.sft-menu header small {
+  max-width: 100%;
+}
+.game-overlay .sft-hud {
+  padding: 12px 15px;
+  gap: 5px;
+  height: auto;
+  max-height: 100vh;
+  overflow: hidden;
+}
+.sft-hud div {
+  font-size: 12px;
+  min-height: 20px;
+}
+.sft-hud div svg:last-child {
+  margin-left: auto;
+}
+.sft-hud p {
+  font-size: 14px;
+  line-height: 1.45;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 0;
+}
+.sft-hud p.large {
+  font-size: 18px;
+}
+.sft-hud p:first-of-type {
+  color: var(--ember);
+  font-weight: 750;
+}
+
+.sft-opacity {
+  flex: none;
+  padding: 0 4px;
+}
+.sft-opacity h3 {
+  justify-content: space-between;
+  margin: 0;
+}
+.sft-opacity h3 button {
+  color: var(--ember);
+  padding: 4px 6px;
+  font-size: 11px;
+}
+.sft-opacity label {
+  display: grid;
+  grid-template-columns: 82px 1fr 42px;
+  align-items: center;
+  gap: 10px;
+  min-height: 29px;
+  font-size: 12px;
+}
+.sft-opacity span {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.sft-opacity input[type="range"] {
+  width: 100%;
+  min-width: 0;
+  height: 20px;
+  cursor: pointer;
+  margin: 0;
+  accent-color: var(--ember);
+  touch-action: none;
+}
+.sft-menu .sft-reset-layout {
+  padding: 8px;
+}
+.sft-hud {
+  text-shadow: 0 1px 3px color-mix(in srgb, var(--bg) 80%, transparent);
+}
